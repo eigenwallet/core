@@ -3,17 +3,17 @@
 use crate::bitcoin;
 use crate::bitcoin::{
     Address, Amount, EmptyWitnessStack, NoInputs, NotThreeWitnesses, PublicKey, TooManyInputs,
-    Transaction, TxCancel, build_shared_output_descriptor, verify_sig,
+    Transaction, TxCancel, build_multisig_satisfier, build_shared_output_descriptor,
+    verify_sig_allow_high_s,
 };
 use ::bitcoin::sighash::SighashCache;
 use ::bitcoin::{EcdsaSighashType, Txid, sighash::SegwitV0Sighash as Sighash};
-use ::bitcoin::{ScriptBuf, Weight, secp256k1};
+use ::bitcoin::{ScriptBuf, Weight};
 use anyhow::{Context, Result, bail};
 use bdk_wallet::miniscript::Descriptor;
 use bitcoin_wallet::primitives::Watchable;
 use curve25519_dalek::scalar::Scalar;
 use ecdsa_fun::Signature;
-use std::collections::HashMap;
 use std::sync::Arc;
 
 use super::extract_ecdsa_sig;
@@ -164,39 +164,7 @@ impl TxPartialRefund {
         (A, sig_a): (PublicKey, Signature),
         (B, sig_b): (PublicKey, Signature),
     ) -> Result<Transaction> {
-        let satisfier = {
-            let mut satisfier = HashMap::with_capacity(2);
-
-            let A = ::bitcoin::PublicKey {
-                compressed: true,
-                inner: secp256k1::PublicKey::from_slice(&A.0.to_bytes())?,
-            };
-            let B = ::bitcoin::PublicKey {
-                compressed: true,
-                inner: secp256k1::PublicKey::from_slice(&B.0.to_bytes())?,
-            };
-
-            let sig_a = secp256k1::ecdsa::Signature::from_compact(&sig_a.to_bytes())?;
-            let sig_b = secp256k1::ecdsa::Signature::from_compact(&sig_b.to_bytes())?;
-
-            // The order in which these are inserted doesn't matter
-            satisfier.insert(
-                A,
-                ::bitcoin::ecdsa::Signature {
-                    signature: sig_a,
-                    sighash_type: EcdsaSighashType::All,
-                },
-            );
-            satisfier.insert(
-                B,
-                ::bitcoin::ecdsa::Signature {
-                    signature: sig_b,
-                    sighash_type: EcdsaSighashType::All,
-                },
-            );
-
-            satisfier
-        };
+        let satisfier = build_multisig_satisfier((A, sig_a), (B, sig_b))?;
 
         let mut tx_refund = self.inner;
         self.cancel_output_descriptor
@@ -249,7 +217,7 @@ impl TxPartialRefund {
 
         let sig = sigs
             .into_iter()
-            .find(|sig| verify_sig(&B, &self.digest(), sig).is_ok())
+            .find(|sig| verify_sig_allow_high_s(&B, &self.digest(), sig).is_ok())
             .context("Neither signature on witness stack verifies against B")?;
 
         Ok(sig)

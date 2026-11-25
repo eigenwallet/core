@@ -219,7 +219,7 @@ impl State3 {
             self.tx_cancel_fee,
             self.cancel_refund_version,
         )?;
-        bitcoin::verify_sig(&self.A, &tx_cancel.digest(), &self.tx_cancel_sig_a)
+        bitcoin::verify_sig_allow_high_s(&self.A, &tx_cancel.digest(), &self.tx_cancel_sig_a)
             .context("Alice's signature on TxCancel does not verify")?;
 
         if let Some(encsig) = self.refund_signatures.tx_full_refund_encsig() {
@@ -256,7 +256,7 @@ impl State3 {
             self.remaining_refund_timelock
                 .context("Missing remaining_refund_timelock")?,
         )?;
-        bitcoin::verify_sig(&self.A, &tx_reclaim.digest(), &sig)
+        bitcoin::verify_sig_allow_high_s(&self.A, &tx_reclaim.digest(), &sig)
             .context("Alice's signature on TxReclaim does not verify")?;
 
         Ok(())
@@ -436,5 +436,65 @@ mod tests {
         }
 
         assert_eq!(serde_json::from_value::<BobState>(row).unwrap(), state);
+    }
+
+    #[test]
+    fn verify_alice_signatures_accepts_high_s_from_legacy_swap() {
+        fn negate_s(sig: &Signature) -> Signature {
+            let (r_x, s) = sig.as_tuple();
+            let mut bytes = [0u8; 64];
+            bytes[..32].copy_from_slice(&r_x.to_bytes());
+            bytes[32..].copy_from_slice(&(-s).to_bytes());
+            Signature::from_bytes(bytes).expect("negated s is non-zero")
+        }
+
+        let a = bitcoin::SecretKey::from(
+            bitcoin::Scalar::from_bytes_mod_order([1; 32])
+                .non_zero()
+                .unwrap(),
+        );
+        let mut state = test_support::state3();
+        assert_eq!(state.A, a.public());
+        state.btc_amnesty_amount = Some(bitcoin::Amount::from_sat(2_000));
+
+        let encryption_key = bitcoin::PublicKey::from(state.s_b.to_secpfun_scalar());
+        let tx_cancel = bitcoin::TxCancel::new(
+            &state.tx_lock,
+            state.cancel_timelock,
+            state.A,
+            state.b.public(),
+            state.tx_cancel_fee,
+            state.cancel_refund_version,
+        )
+        .unwrap();
+        let tx_partial_refund = bitcoin::TxPartialRefund::new(
+            &tx_cancel,
+            &state.refund_address,
+            state.A,
+            state.b.public(),
+            state.btc_amnesty_amount.unwrap(),
+            state.tx_partial_refund_fee.unwrap(),
+        )
+        .unwrap();
+        let tx_reclaim = bitcoin::TxReclaim::new(
+            &tx_partial_refund,
+            &state.refund_address,
+            state.tx_reclaim_fee.unwrap(),
+            state.remaining_refund_timelock.unwrap(),
+        )
+        .unwrap();
+
+        let tx_cancel_sig_a = negate_s(&a.sign(tx_cancel.digest()));
+        let tx_reclaim_sig = negate_s(&a.sign(tx_reclaim.digest()));
+        assert!(tx_cancel_sig_a.as_tuple().1.is_high());
+        assert!(tx_reclaim_sig.as_tuple().1.is_high());
+
+        state.tx_cancel_sig_a = tx_cancel_sig_a;
+        state.refund_signatures = RefundSignatures::Partial {
+            tx_partial_refund_encsig: a.encsign(encryption_key, tx_partial_refund.digest()),
+            tx_reclaim_sig,
+        };
+
+        state.verify_alice_signatures().unwrap();
     }
 }

@@ -1,13 +1,14 @@
 #![allow(non_snake_case)]
 
-use crate::bitcoin::{self, Address, Amount, PunishTimelock, Transaction, TxCancel, Txid};
+use crate::bitcoin::{
+    self, Address, Amount, PunishTimelock, Transaction, TxCancel, Txid, build_multisig_satisfier,
+};
 use ::bitcoin::sighash::SighashCache;
-use ::bitcoin::{EcdsaSighashType, secp256k1, sighash::SegwitV0Sighash as Sighash};
+use ::bitcoin::{EcdsaSighashType, sighash::SegwitV0Sighash as Sighash};
 use ::bitcoin::{ScriptBuf, Weight};
 use anyhow::{Context, Result};
 use bdk_wallet::miniscript::Descriptor;
 use bitcoin_wallet::primitives::Watchable;
-use std::collections::HashMap;
 
 #[derive(Debug)]
 pub struct TxPunish {
@@ -64,32 +65,7 @@ impl TxPunish {
         let sig_a = a.sign(self.digest());
         let sig_b = tx_punish_sig_bob;
 
-        let satisfier = {
-            let mut satisfier = HashMap::with_capacity(2);
-
-            let A = a.public().try_into()?;
-            let B = B.try_into()?;
-
-            let sig_a = secp256k1::ecdsa::Signature::from_compact(&sig_a.to_bytes())?;
-            let sig_b = secp256k1::ecdsa::Signature::from_compact(&sig_b.to_bytes())?;
-            // The order in which these are inserted doesn't matter
-            satisfier.insert(
-                A,
-                ::bitcoin::ecdsa::Signature {
-                    signature: sig_a,
-                    sighash_type: EcdsaSighashType::All,
-                },
-            );
-            satisfier.insert(
-                B,
-                ::bitcoin::ecdsa::Signature {
-                    signature: sig_b,
-                    sighash_type: EcdsaSighashType::All,
-                },
-            );
-
-            satisfier
-        };
+        let satisfier = build_multisig_satisfier((a.public(), sig_a), (B, sig_b))?;
 
         let mut tx_punish = self.inner;
         self.cancel_output_descriptor

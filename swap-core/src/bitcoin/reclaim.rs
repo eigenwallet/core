@@ -1,13 +1,12 @@
 use crate::bitcoin::partial_refund::TxPartialRefund;
-use crate::bitcoin::{self, Address, Amount, PublicKey, Transaction};
+use crate::bitcoin::{self, Address, Amount, PublicKey, Transaction, build_multisig_satisfier};
 use ::bitcoin::sighash::SighashCache;
 use ::bitcoin::{EcdsaSighashType, Txid, sighash::SegwitV0Sighash as Sighash};
-use ::bitcoin::{ScriptBuf, Weight, secp256k1};
+use ::bitcoin::{ScriptBuf, Weight};
 use anyhow::{Context, Result};
 use bdk_wallet::miniscript::Descriptor;
 use bitcoin_wallet::primitives::Watchable;
 use ecdsa_fun::Signature;
-use std::collections::HashMap;
 
 use super::timelocks::RemainingRefundTimelock;
 
@@ -77,39 +76,7 @@ impl TxReclaim {
         (A, sig_a): (PublicKey, Signature),
         (B, sig_b): (PublicKey, Signature),
     ) -> Result<Transaction> {
-        let satisfier = {
-            let mut satisfier = HashMap::with_capacity(2);
-
-            let A = ::bitcoin::PublicKey {
-                compressed: true,
-                inner: secp256k1::PublicKey::from_slice(&A.0.to_bytes())?,
-            };
-            let B = ::bitcoin::PublicKey {
-                compressed: true,
-                inner: secp256k1::PublicKey::from_slice(&B.0.to_bytes())?,
-            };
-
-            let sig_a = secp256k1::ecdsa::Signature::from_compact(&sig_a.to_bytes())?;
-            let sig_b = secp256k1::ecdsa::Signature::from_compact(&sig_b.to_bytes())?;
-
-            // The order in which these are inserted doesn't matter
-            satisfier.insert(
-                A,
-                ::bitcoin::ecdsa::Signature {
-                    signature: sig_a,
-                    sighash_type: EcdsaSighashType::All,
-                },
-            );
-            satisfier.insert(
-                B,
-                ::bitcoin::ecdsa::Signature {
-                    signature: sig_b,
-                    sighash_type: EcdsaSighashType::All,
-                },
-            );
-
-            satisfier
-        };
+        let satisfier = build_multisig_satisfier((A, sig_a), (B, sig_b))?;
 
         let mut tx_refund = self.inner;
         self.amensty_output_descriptor

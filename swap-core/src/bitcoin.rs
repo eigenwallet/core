@@ -51,6 +51,7 @@ use ecdsa_fun::nonce::Deterministic;
 use rand::{CryptoRng, RngCore};
 use serde::{Deserialize, Serialize};
 use sha2::Sha256;
+use std::collections::HashMap;
 use std::str::FromStr;
 
 /// Shared setup limit used by Bob's funding policy and Alice's validation.
@@ -182,7 +183,31 @@ impl From<Scalar> for PublicKey {
     }
 }
 
-pub fn verify_sig(
+/// Verify an ECDSA signature and enforce BIP-146 low-S.
+///
+/// Use [`verify_sig_allow_high_s`] for published transactions and legacy swaps started before low-S verification.
+pub fn verify_sig_disallow_high_s(
+    verification_key: &PublicKey,
+    transaction_sighash: &Sighash,
+    sig: &Signature,
+) -> Result<()> {
+    let ecdsa = ECDSA::verify_only().enforce_low_s();
+
+    if ecdsa.verify(
+        &verification_key.0,
+        &transaction_sighash.to_byte_array(),
+        sig,
+    ) {
+        Ok(())
+    } else {
+        bail!(InvalidSignature)
+    }
+}
+
+/// Verify an ECDSA signature without enforcing BIP-146 low-S.
+///
+/// Use this for published transactions and legacy swaps started before low-S verification.
+pub fn verify_sig_allow_high_s(
     verification_key: &PublicKey,
     transaction_sighash: &Sighash,
     sig: &Signature,
@@ -198,6 +223,40 @@ pub fn verify_sig(
     } else {
         bail!(InvalidSignature)
     }
+}
+
+/// Build a 2-of-2 P2WSH multisig satisfier and normalize both signatures to low-S.
+pub(crate) fn build_multisig_satisfier(
+    (A, sig_a): (PublicKey, Signature),
+    (B, sig_b): (PublicKey, Signature),
+) -> Result<HashMap<::bitcoin::PublicKey, ::bitcoin::ecdsa::Signature>> {
+    let mut satisfier = HashMap::with_capacity(2);
+
+    let A = ::bitcoin::PublicKey::try_from(A)?;
+    let B = ::bitcoin::PublicKey::try_from(B)?;
+
+    let mut sig_a = ecdsa::Signature::from_compact(&sig_a.to_bytes())?;
+    sig_a.normalize_s();
+    let mut sig_b = ecdsa::Signature::from_compact(&sig_b.to_bytes())?;
+    sig_b.normalize_s();
+
+    // The order in which these are inserted doesn't matter
+    satisfier.insert(
+        A,
+        ::bitcoin::ecdsa::Signature {
+            signature: sig_a,
+            sighash_type: ::bitcoin::EcdsaSighashType::All,
+        },
+    );
+    satisfier.insert(
+        B,
+        ::bitcoin::ecdsa::Signature {
+            signature: sig_b,
+            sighash_type: ::bitcoin::EcdsaSighashType::All,
+        },
+    );
+
+    Ok(satisfier)
 }
 
 #[derive(Debug, Clone, Copy, thiserror::Error)]
@@ -304,7 +363,7 @@ pub fn current_epoch(
 
 // Transform the ecdsa der signature bytes into a secp256kfun ecdsa signature type.
 pub fn extract_ecdsa_sig(sig: &[u8]) -> Result<Signature> {
-    let data = &sig[..sig.len() - 1];
+    let (_sighash, data) = sig.split_last().context("Empty witness signature")?;
     let sig = ecdsa::Signature::from_der(data)?.serialize_compact();
     Signature::from_bytes(sig).ok_or(anyhow::anyhow!("invalid signature"))
 }
@@ -1022,5 +1081,157 @@ TRACE bitcoin_wallet::wallet: Bitcoin transaction status changed txid=0000000000
             let _fee2 = cached2.estimate_feerate(6).await.unwrap();
             assert_eq!(mock.estimate_call_count(), 1); // Still 1, cache was shared
         }
+    }
+
+    fn negate_s(sig: &Signature) -> Signature {
+        let (r_x, s) = sig.as_tuple();
+        let mut bytes = [0u8; 64];
+        bytes[..32].copy_from_slice(&r_x.to_bytes());
+        bytes[32..].copy_from_slice(&(-s).to_bytes());
+        Signature::from_bytes(bytes).expect("negated s is non-zero")
+    }
+
+    #[test]
+    fn verify_sig_disallow_high_s_rejects_high_s_while_verify_sig_allow_high_s_accepts_it() {
+        let sk = SecretKey::new_random(&mut rand::thread_rng());
+        let pk = sk.public();
+        let digest = Sighash::from_byte_array([7u8; 32]);
+
+        let low_s_sig = sk.sign(digest);
+        let high_s_sig = negate_s(&low_s_sig);
+        assert!(high_s_sig.as_tuple().1.is_high());
+
+        verify_sig_disallow_high_s(&pk, &digest, &low_s_sig).expect("low-S signature must verify");
+        assert!(
+            verify_sig_disallow_high_s(&pk, &digest, &high_s_sig).is_err(),
+            "high-S signature must be rejected by verify_sig_disallow_high_s"
+        );
+        verify_sig_allow_high_s(&pk, &digest, &high_s_sig)
+            .expect("verify_sig_allow_high_s must accept high-S signatures");
+    }
+
+    #[test]
+    fn extract_ecdsa_sig_rejects_empty_witness_element() {
+        assert!(extract_ecdsa_sig(&[]).is_err());
+    }
+
+    #[tokio::test]
+    async fn tx_redeem_recovers_secret_from_high_s_witness_signature() {
+        let mut rng = rand::thread_rng();
+        let a = SecretKey::new_random(&mut rng);
+        let b = SecretKey::new_random(&mut rng);
+        let s_a = SecretKey::new_random(&mut rng);
+
+        let wallet = TestWalletBuilder::new(100_000).build().await;
+        let change = wallet.new_address().await.unwrap();
+        let redeem_address = wallet.new_address().await.unwrap();
+        let tx_lock = TxLock::new(
+            &wallet,
+            Amount::from_sat(50_000),
+            Amount::from_sat(500),
+            a.public(),
+            b.public(),
+            change,
+            None,
+        )
+        .await
+        .unwrap();
+
+        let tx_redeem = TxRedeem::new(&tx_lock, &redeem_address, Amount::from_sat(500));
+        let encsig = b.encsign(s_a.public(), tx_redeem.digest());
+        let mut completed = tx_redeem
+            .clone()
+            .complete(encsig.clone(), a, s_a.inner.clone(), b.public())
+            .unwrap();
+
+        let mut witness_items = completed.input[0].witness.to_vec();
+        let mut flipped = false;
+        for item in witness_items.iter_mut().take(2) {
+            let sig = extract_ecdsa_sig(item).unwrap();
+            if verify_sig_allow_high_s(&b.public(), &tx_redeem.digest(), &sig).is_ok() {
+                let high_s_sig = negate_s(&sig);
+                assert!(high_s_sig.as_tuple().1.is_high());
+                let der = super::ecdsa::Signature::from_compact(&high_s_sig.to_bytes())
+                    .unwrap()
+                    .serialize_der();
+                let mut witness_sig = der.to_vec();
+                witness_sig.push(EcdsaSighashType::All.to_u32() as u8);
+                *item = witness_sig;
+                flipped = true;
+                break;
+            }
+        }
+        assert!(
+            flipped,
+            "expected to locate B's signature in TxRedeem witness"
+        );
+        completed.input[0].witness = ::bitcoin::Witness::from_slice(&witness_items);
+
+        let extracted = tx_redeem
+            .extract_signature_by_key(std::sync::Arc::new(completed), b.public())
+            .unwrap();
+        assert!(extracted.as_tuple().1.is_high());
+
+        let recovered_s_a = recover(s_a.public(), extracted, encsig).unwrap();
+        assert_eq!(recovered_s_a, s_a);
+    }
+
+    #[tokio::test]
+    async fn build_multisig_satisfier_normalizes_high_s_without_changing_txid() {
+        let mut rng = rand::thread_rng();
+        let a = SecretKey::new_random(&mut rng);
+        let b = SecretKey::new_random(&mut rng);
+
+        let wallet = TestWalletBuilder::new(100_000).build().await;
+        let change = wallet.new_address().await.unwrap();
+        let tx_lock = TxLock::new(
+            &wallet,
+            Amount::from_sat(50_000),
+            Amount::from_sat(500),
+            a.public(),
+            b.public(),
+            change,
+            None,
+        )
+        .await
+        .unwrap();
+
+        let tx_cancel_low = TxCancel::new(
+            &tx_lock,
+            CancelTimelock::new(12),
+            a.public(),
+            b.public(),
+            Amount::from_sat(500),
+            CancelRefundVersion::Truc,
+        )
+        .unwrap();
+        let tx_cancel_high = TxCancel::new(
+            &tx_lock,
+            CancelTimelock::new(12),
+            a.public(),
+            b.public(),
+            Amount::from_sat(500),
+            CancelRefundVersion::Truc,
+        )
+        .unwrap();
+
+        let expected_txid = tx_cancel_low.txid();
+        let sig_a_low = a.sign(tx_cancel_low.digest());
+        let sig_a_high = negate_s(&sig_a_low);
+        assert!(sig_a_high.as_tuple().1.is_high());
+
+        let completed_low = tx_cancel_low
+            .complete_as_bob(a.public(), b.clone(), sig_a_low)
+            .unwrap();
+        let completed_high = tx_cancel_high
+            .complete_as_bob(a.public(), b, sig_a_high)
+            .unwrap();
+
+        assert_eq!(completed_low.compute_txid(), expected_txid);
+        assert_eq!(completed_high.compute_txid(), expected_txid);
+        assert_eq!(
+            completed_high.input[0].witness, completed_low.input[0].witness,
+            "high-S signature must be normalized to the identical low-S witness"
+        );
     }
 }
