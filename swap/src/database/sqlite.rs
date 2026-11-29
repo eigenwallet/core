@@ -326,6 +326,16 @@ impl Database for SqliteDatabase {
         addresses
     }
 
+    async fn get_swap_peer_ids(&self) -> Result<Vec<PeerId>> {
+        let peers: Vec<String> = sqlx::query_scalar("SELECT DISTINCT peer_id FROM peers")
+            .fetch_all(&self.pool)
+            .await?;
+        peers
+            .iter()
+            .map(|id| id.parse().context("Invalid swap peer ID"))
+            .collect()
+    }
+
     async fn get_all_peer_addresses(&self) -> Result<Vec<(PeerId, Vec<Multiaddr>)>> {
         let rows = sqlx::query!("SELECT peer_id, address FROM peer_addresses")
             .fetch_all(&self.pool)

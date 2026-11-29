@@ -378,16 +378,6 @@ impl fmt::Display for RefundType {
 }
 
 impl BobState {
-    pub fn is_at_or_past_btc_locked(&self) -> bool {
-        !matches!(
-            self,
-            Self::Started { .. }
-                | Self::SwapSetupCompleted(_)
-                | Self::BtcLockReadyToPublish { .. }
-                | Self::SafelyAborted
-        )
-    }
-
     /// Progress within the current state, for states that have meaningful
     /// internal progress; `None` for atomic states.
     pub fn substate(&self) -> Option<String> {

@@ -295,7 +295,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn only_dials_wormholes_for_funded_swap_partners() {
+    async fn only_dials_wormholes_for_swap_partners() {
         use crate::network::wormhole::bob::Behaviour;
         use libp2p::core::Endpoint;
         use libp2p::swarm::{ConnectionId, NetworkBehaviour};

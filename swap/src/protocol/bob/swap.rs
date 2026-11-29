@@ -157,9 +157,6 @@ pub async fn run_swap_until(
     is_target_state: fn(&BobState) -> bool,
 ) -> Result<BobState> {
     let mut current_state = swap.state.clone();
-    if current_state.is_at_or_past_btc_locked() {
-        swap.event_loop_handle.allow_wormhole_dials();
-    }
 
     // A finished swap stays in its final state. Without the completion check,
     // the loop never ends for a target state that the swap already passed.
@@ -198,10 +195,6 @@ pub async fn run_swap_until(
         )
         .await
         .expect("we never stop retrying to persist the latest Bob state");
-
-        if matches!(next_state, BobState::BtcLocked { .. }) {
-            swap.event_loop_handle.allow_wormhole_dials();
-        }
 
         if is_run_at_most_once(&current_state) && next_state == current_state {
             break;
