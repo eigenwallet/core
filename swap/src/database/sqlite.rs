@@ -327,7 +327,7 @@ impl Database for SqliteDatabase {
     }
 
     async fn get_swap_peer_ids(&self) -> Result<Vec<PeerId>> {
-        let peers: Vec<String> = sqlx::query_scalar("SELECT DISTINCT peer_id FROM peers")
+        let peers = sqlx::query_scalar!("SELECT DISTINCT peer_id FROM peers")
             .fetch_all(&self.pool)
             .await?;
         peers
