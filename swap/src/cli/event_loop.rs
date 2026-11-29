@@ -155,8 +155,8 @@ pub struct EventLoop {
 }
 
 impl EventLoop {
-    pub fn new(
-        swarm: Swarm<TorDialFilter<Behaviour>>,
+    pub async fn new(
+        mut swarm: Swarm<TorDialFilter<Behaviour>>,
         db: Arc<dyn Database + Send + Sync>,
         tauri_handle: Option<TauriHandle>,
         tor_priority_tracker: Option<DialPriorityTracker>,
@@ -180,6 +180,11 @@ impl EventLoop {
         let (cached_quotes_sender, cached_quotes_receiver) =
             tokio::sync::watch::channel(Vec::new());
 
+        swarm.behaviour_mut().wormhole.swap_partners.extend(
+            db.get_swap_peer_ids()
+                .await
+                .context("Failed to load swap partners")?,
+        );
         let event_loop = EventLoop {
             swarm,
             db,
@@ -573,6 +578,8 @@ impl EventLoop {
 
                     // This registers the swap_id -> peer_id and swap_id -> transfer_proof_sender
                     self.registered_swap_handlers.insert(swap_id, (peer_id, sender, span.clone()));
+
+                    self.swarm.behaviour_mut().wormhole.swap_partners.insert(peer_id);
 
                     // Instruct the swarm to continuously redial the peer
                     // TODO: We must remove it again once the swap is complete, otherwise we will redial indefinitely

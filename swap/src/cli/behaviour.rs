@@ -45,7 +45,7 @@ pub struct Behaviour {
     pub encrypted_signature: encrypted_signature::Behaviour,
 
     /// Alice can give out wormhole addresses to Bob
-    wormhole: wormhole::bob::Behaviour,
+    pub(super) wormhole: wormhole::bob::Behaviour,
 
     /// Allows us to keep connections to specific peers alive
     pub redial: redial::Behaviour,

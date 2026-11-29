@@ -26,6 +26,7 @@ export interface SettingsState {
   fiatCurrency: FiatCurrency;
   /// Whether to enable Tor for p2p connections
   enableTor: boolean;
+  allowOnionDials: boolean;
   /// Whether to route Monero wallet traffic through Tor
   enableMoneroTor: boolean;
   /// Whether to use the Monero RPC pool for load balancing (true) or custom nodes (false)
@@ -123,6 +124,7 @@ const initialState: SettingsState = {
   fetchFiatPrices: false,
   fiatCurrency: FiatCurrency.Usd,
   enableTor: true,
+  allowOnionDials: false,
   enableMoneroTor: false, // Default to not routing Monero traffic through Tor
   useMoneroRpcPool: true, // Default to using RPC pool
   userHasSeenIntroduction: false,
@@ -227,6 +229,9 @@ const alertsSlice = createSlice({
     },
     resetSettings(_) {
       return initialState;
+    },
+    setAllowOnionDials(slice, action: PayloadAction<boolean>) {
+      slice.allowOnionDials = action.payload;
     },
     setTorEnabled(slice, action: PayloadAction<boolean>) {
       slice.enableTor = action.payload;
@@ -379,6 +384,7 @@ export const {
   setEnableApollo,
   setFiatCurrency,
   setTorEnabled,
+  setAllowOnionDials,
   setEnableMoneroTor,
   setUseMoneroRpcPool,
   setUserHasSeenIntroduction,

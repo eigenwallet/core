@@ -936,7 +936,7 @@ impl BobParams {
         let identity = self.seed.derive_libp2p_identity();
 
         let (mut swarm, tor_priority_tracker) =
-            swarm::cli(identity.clone(), None, |relay, tor_priority_tracker| {
+            swarm::cli(identity.clone(), None, true, |relay, tor_priority_tracker| {
                 cli::Behaviour::new(
                     self.env_config,
                     self.bitcoin_wallet.clone(),
@@ -951,7 +951,7 @@ impl BobParams {
             .await?;
         swarm.add_peer_address(self.alice_peer_id, self.alice_address.clone());
 
-        cli::EventLoop::new(swarm, db.clone(), None, tor_priority_tracker)
+        cli::EventLoop::new(swarm, db.clone(), None, tor_priority_tracker).await
     }
 }
 

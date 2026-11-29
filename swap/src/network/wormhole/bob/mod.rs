@@ -1,3 +1,4 @@
+use std::collections::HashSet;
 use std::sync::Arc;
 use std::task::{Context, Poll};
 
@@ -16,6 +17,7 @@ use super::WormholeStore;
 use lazy_store::LazyWormholeStore;
 
 pub struct Behaviour {
+    pub(crate) swap_partners: HashSet<PeerId>,
     inner: proto::InnerBehaviour,
     store: LazyWormholeStore,
     tor_priority_tracker: Option<DialPriorityTracker>,
@@ -27,6 +29,7 @@ impl Behaviour {
         tor_priority_tracker: Option<DialPriorityTracker>,
     ) -> Self {
         Self {
+            swap_partners: HashSet::new(),
             inner: proto::bob(),
             store: LazyWormholeStore::new(db),
             tor_priority_tracker,
@@ -80,6 +83,9 @@ impl NetworkBehaviour for Behaviour {
         let Some(peer_id) = maybe_peer else {
             return Ok(vec![]);
         };
+        if !self.swap_partners.contains(&peer_id) {
+            return Ok(vec![]);
+        }
         let Some(addr) = self.store.get(&peer_id) else {
             return Ok(vec![]);
         };

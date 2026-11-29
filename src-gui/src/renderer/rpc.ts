@@ -280,6 +280,7 @@ export async function initializeContext() {
     electrum_rpc_urls: bitcoinNodes,
     monero_node_config: moneroNodeConfig,
     use_tor: useTor,
+    allow_onion_dials: store.getState().settings.allowOnionDials === true,
     enable_monero_tor: useMoneroTor,
     rendezvous_points: rendezvousPoints,
   };

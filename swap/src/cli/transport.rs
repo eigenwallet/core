@@ -71,6 +71,7 @@ fn new_dns_transport(
 pub fn new(
     identity: &identity::Keypair,
     maybe_tor_client: Option<Arc<TorClient<TokioRustlsRuntime>>>,
+    allow_onion_dials: bool,
 ) -> Result<(Boxed<(PeerId, StreamMuxerBox)>, Option<DialPriorityTracker>)> {
     let maybe_tor_priority_tracker = maybe_tor_client
         .is_some()
@@ -117,7 +118,7 @@ pub fn new(
     let transport = match &maybe_tor_priority_tracker {
         Some(priority_tracker) => DialLimiterTransport::new(
             transport,
-            new_dial_limiter(priority_tracker),
+            allow_onion_dials.then(|| new_dial_limiter(priority_tracker)),
             new_dial_limiter(priority_tracker),
             AUTH_AND_MULTIPLEX_TIMEOUT,
         )

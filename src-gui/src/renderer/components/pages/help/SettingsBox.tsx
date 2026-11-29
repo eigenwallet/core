@@ -36,6 +36,7 @@ import {
   setFiatCurrency,
   setTheme,
   setTorEnabled,
+  setAllowOnionDials,
   setEnableMoneroTor,
   setUseMoneroRpcPool,
   setMoneroRedeemPolicy,
@@ -101,6 +102,7 @@ export default function SettingsBox() {
             <Table>
               <TableBody>
                 <TorSettings />
+                <OnionDialSettings />
                 <MoneroTorSettings />
                 <DonationTipSetting />
                 <RedeemPolicySetting />
@@ -731,6 +733,32 @@ function NodeTable({
         </TableBody>
       </Table>
     </TableContainer>
+  );
+}
+
+function OnionDialSettings() {
+  const dispatch = useAppDispatch();
+  const torEnabled = useSettings((settings) => settings.enableTor);
+  const enabled = useSettings((settings) => settings.allowOnionDials === true);
+  if (!torEnabled) return null;
+
+  return (
+    <TableRow>
+      <TableCell>
+        <SettingLabel
+          label="Connect to onion services"
+          tooltip="Allow peer connections to .onion addresses, including maker wormholes. Restart eigenwallet to apply."
+        />
+      </TableCell>
+      <TableCell>
+        <Switch
+          inputProps={{ "aria-label": "Connect to onion services" }}
+          checked={enabled}
+          onChange={(event) => dispatch(setAllowOnionDials(event.target.checked))}
+          color="primary"
+        />
+      </TableCell>
+    </TableRow>
   );
 }
 

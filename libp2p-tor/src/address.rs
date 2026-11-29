@@ -21,6 +21,21 @@ use arti_client::{DangerouslyIntoTorAddr, IntoTorAddr, TorAddr};
 use libp2p::{Multiaddr, core::multiaddr::Protocol, multiaddr::Onion3Addr};
 use std::net::SocketAddr;
 
+/// Whether a dial address names an onion service.
+pub(super) fn is_onion_address(addr: &Multiaddr) -> bool {
+    addr.iter().any(|protocol| match protocol {
+        Protocol::Onion(..) | Protocol::Onion3(_) => true,
+        Protocol::Dns(name)
+        | Protocol::Dns4(name)
+        | Protocol::Dns6(name)
+        | Protocol::Dnsaddr(name) => name
+            .trim_end_matches('.')
+            .to_ascii_lowercase()
+            .ends_with(".onion"),
+        _ => false,
+    })
+}
+
 /// "Dangerously" extract a Tor address from the provided [`Multiaddr`].
 ///
 /// See [`DangerouslyIntoTorAddr`] for details around the safety / privacy considerations.
@@ -90,6 +105,18 @@ mod tests {
     use super::*;
     use arti_client::TorAddr;
     use std::net::{Ipv4Addr, Ipv6Addr};
+
+    #[test]
+    fn identifies_onion_dial_targets() {
+        for (address, onion) in [
+            ("/onion/aaaaaaaaaaaaaaaa:9939", true),
+            ("/dns4/maker.ONION./tcp/9939/ws", true),
+            ("/dns/maker.example/tcp/9939", false),
+            ("/ip4/127.0.0.1/tcp/9939", false),
+        ] {
+            assert_eq!(is_onion_address(&address.parse().unwrap()), onion);
+        }
+    }
 
     #[test]
     fn extract_correct_address_from_dns() {
