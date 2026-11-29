@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- GUI: Add the setting “Route Electrum traffic through Tor”.
+  When enabled, the Bitcoin wallet connects to Electrum servers through Tor, so they do not learn your IP address.
+  It is off by default.
+
 ## [5.0.6] - 2026-11-29
 
 - Only dial a maker’s wormhole after starting a swap with that maker. The GUI now requires enabling “Connect to onion services” in Settings to dial onion peers.

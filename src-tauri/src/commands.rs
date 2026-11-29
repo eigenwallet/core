@@ -188,6 +188,7 @@ pub async fn initialize_context(
         .with_tor(settings.use_tor)
         .with_onion_dials(settings.allow_onion_dials)
         .with_enable_monero_tor(settings.enable_monero_tor)
+        .with_enable_electrum_tor(settings.enable_electrum_tor)
         .with_rendezvous_points(rendezvous_points)
         .with_tauri(tauri_handle.clone())
         .build(state.context())

@@ -5,6 +5,7 @@ mod wallet_setup;
 use crate::cli::api::tauri_bindings::ContextStatus;
 use crate::cli::command::{Bitcoin, Monero};
 use crate::common::tor::{bootstrap_tor_client, create_tor_client};
+use crate::common::tor_socks5_proxy::TorSocks5Proxy;
 use crate::common::tracing_util::{Format, GeneralLogRetention};
 use crate::database::{AccessMode, open_db};
 use crate::network::rendezvous::XmrBtcNamespace;
@@ -20,6 +21,7 @@ use futures::future::try_join_all;
 use libp2p::{Multiaddr, PeerId};
 use std::fmt;
 use std::future::Future;
+use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Once};
 use swap_env::env::{Config as EnvConfig, GetConfig, Mainnet, Testnet};
@@ -269,6 +271,8 @@ mod context {
         pub(super) tor_client: Arc<RwLock<Option<Arc<TorClient<TokioRustlsRuntime>>>>>,
         #[allow(dead_code)]
         pub(super) monero_rpc_pool_handle: Arc<RwLock<Option<Arc<monero_rpc_pool::PoolHandle>>>>,
+        #[allow(dead_code)]
+        pub(super) electrum_tor_socks5_proxy: Arc<RwLock<Option<Arc<TorSocks5Proxy>>>>,
         pub(super) event_loop_state: Arc<RwLock<Option<EventLoopState>>>,
         /// The Apollo manager. Only the GUI starts it.
         pub apollo: Arc<RwLock<Option<ApolloManagerHandle>>>,
@@ -295,6 +299,7 @@ mod context {
                 monero_manager: Arc::new(RwLock::new(None)),
                 tor_client: Arc::new(RwLock::new(None)),
                 monero_rpc_pool_handle: Arc::new(RwLock::new(None)),
+                electrum_tor_socks5_proxy: Arc::new(RwLock::new(None)),
                 event_loop_state: Arc::new(RwLock::new(None)),
                 apollo: Arc::new(RwLock::new(None)),
             }
@@ -386,6 +391,7 @@ mod context {
                 tauri_handle: None,
                 tor_client: Arc::new(RwLock::new(None)),
                 monero_rpc_pool_handle: Arc::new(RwLock::new(None)),
+                electrum_tor_socks5_proxy: Arc::new(RwLock::new(None)),
                 event_loop_state: Arc::new(RwLock::new(None)),
                 apollo: Arc::new(RwLock::new(None)),
             }
@@ -482,6 +488,7 @@ mod builder {
         tor: bool,
         allow_onion_dials: bool,
         enable_monero_tor: bool,
+        enable_electrum_tor: bool,
         tauri_handle: Option<TauriHandle>,
         rendezvous_points: Vec<(PeerId, Vec<Multiaddr>)>,
     }
@@ -507,6 +514,7 @@ mod builder {
                 tor: false,
                 allow_onion_dials: true,
                 enable_monero_tor: false,
+                enable_electrum_tor: false,
                 tauri_handle: None,
                 rendezvous_points: Vec::new(),
             }
@@ -563,6 +571,12 @@ mod builder {
         /// Whether to route Monero wallet traffic through Tor (default false)
         pub fn with_enable_monero_tor(mut self, enable_monero_tor: bool) -> Self {
             self.enable_monero_tor = enable_monero_tor;
+            self
+        }
+
+        /// Whether to route Electrum traffic through Tor (default false)
+        pub fn with_enable_electrum_tor(mut self, enable_electrum_tor: bool) -> Self {
+            self.enable_electrum_tor = enable_electrum_tor;
             self
         }
 
@@ -826,6 +840,23 @@ mod builder {
                     Some(bitcoin) => {
                         let (urls, target_block) = bitcoin.apply_defaults(self.is_testnet)?;
 
+                        let electrum_socks5_proxy = if self.enable_electrum_tor {
+                            let tor_client = unbootstrapped_tor_client.clone().context(
+                                "Electrum over Tor is enabled but the Tor client is unavailable",
+                            )?;
+                            tor_client
+                                .bootstrap()
+                                .await
+                                .context("Failed to bootstrap Tor for Electrum")?;
+                            let proxy = TorSocks5Proxy::start(tor_client).await?;
+                            let address = proxy.address();
+                            *context.electrum_tor_socks5_proxy.write().await =
+                                Some(Arc::new(proxy));
+                            Some(address)
+                        } else {
+                            None
+                        };
+
                         let bitcoin_progress_handle = tauri_handle
                             .new_background_process_with_initial_progress(
                                 TauriBackgroundProgress::OpeningBitcoinWallet,
@@ -834,6 +865,7 @@ mod builder {
 
                         let wallet = wallet::init_bitcoin_wallet(
                             urls,
+                            electrum_socks5_proxy,
                             &seed,
                             &data_dir,
                             env_config,
@@ -1004,6 +1036,7 @@ mod wallet {
 
     pub(super) async fn init_bitcoin_wallet(
         electrum_rpc_urls: Vec<String>,
+        electrum_socks5_proxy: Option<SocketAddr>,
         seed: &Seed,
         data_dir: &Path,
         env_config: EnvConfig,
@@ -1024,6 +1057,10 @@ mod wallet {
 
         if let Some(handle) = tauri_handle_option {
             builder = builder.tauri_handle(handle.clone());
+        }
+
+        if let Some(proxy) = electrum_socks5_proxy {
+            builder = builder.electrum_socks5_proxy(proxy);
         }
 
         let wallet = builder

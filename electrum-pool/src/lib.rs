@@ -1,8 +1,9 @@
 use bdk_electrum::BdkElectrumClient;
-use bdk_electrum::electrum_client::{Client, ConfigBuilder, ElectrumApi, Error};
+use bdk_electrum::electrum_client::{Client, ConfigBuilder, ElectrumApi, Error, Socks5Config};
 use bitcoin::Transaction;
 use futures::stream::{FuturesUnordered, StreamExt};
 use once_cell::sync::OnceCell;
+use std::net::SocketAddr;
 use std::sync::{Arc, RwLock};
 use std::time::Duration;
 use std::time::Instant;
@@ -543,7 +544,11 @@ pub trait ElectrumClientFactory<C> {
 }
 
 /// Default factory for BdkElectrumClient
-pub struct BdkElectrumClientFactory;
+#[derive(Default)]
+pub struct BdkElectrumClientFactory {
+    /// SOCKS5 proxy all Electrum connections are made through.
+    pub socks5_proxy: Option<SocketAddr>,
+}
 
 impl ElectrumClientFactory<BdkElectrumClient<Client>> for BdkElectrumClientFactory {
     fn create_client(
@@ -552,6 +557,7 @@ impl ElectrumClientFactory<BdkElectrumClient<Client>> for BdkElectrumClientFacto
         config: &ElectrumBalancerConfig,
     ) -> Result<Arc<BdkElectrumClient<Client>>, Error> {
         let client_config = ConfigBuilder::new()
+            .socks5(self.socks5_proxy.map(Socks5Config::new))
             .timeout(Some(config.request_timeout))
             // TODO: Why is this set to 1?
             // The goal of this crate is to extract retry logic out of the electrum client library
@@ -595,7 +601,18 @@ impl ElectrumBalancer<BdkElectrumClient<Client>> {
     /// Create a new balancer from a list of Electrum URLs with default configuration.
     /// Uses the default BdkElectrumClientFactory.
     pub async fn new(urls: Vec<String>) -> Result<Self, Error> {
-        Self::new_with_factory(urls, Arc::new(BdkElectrumClientFactory)).await
+        Self::new_with_factory(urls, Arc::new(BdkElectrumClientFactory::default())).await
+    }
+
+    /// Create a new balancer whose connections all go through the given SOCKS5 proxy.
+    pub async fn new_with_socks5_proxy(
+        urls: Vec<String>,
+        socks5_proxy: SocketAddr,
+    ) -> Result<Self, Error> {
+        let factory = BdkElectrumClientFactory {
+            socks5_proxy: Some(socks5_proxy),
+        };
+        Self::new_with_factory(urls, Arc::new(factory)).await
     }
 
     /// Create a new balancer from a list of Electrum URLs with custom configuration.
@@ -604,7 +621,12 @@ impl ElectrumBalancer<BdkElectrumClient<Client>> {
         urls: Vec<String>,
         config: ElectrumBalancerConfig,
     ) -> Result<Self, Error> {
-        Self::new_with_config_and_factory(urls, config, Arc::new(BdkElectrumClientFactory)).await
+        Self::new_with_config_and_factory(
+            urls,
+            config,
+            Arc::new(BdkElectrumClientFactory::default()),
+        )
+        .await
     }
 }
 
