@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [5.0.6] - 2026-11-29
+
 - Only dial a maker’s wormhole after starting a swap with that maker. The GUI now requires enabling “Connect to onion services” in Settings to dial onion peers.
 - Accept swap fee rates down to one quarter of the local estimate, with a minimum of 1 sat/vB.
 - ASB: Add HTX and Hyperliquid as sources for the XMR/BTC price.
@@ -1147,7 +1149,8 @@ It is possible to migrate critical data from the old db to the sqlite but there 
 - Fixed an issue where Alice would not verify if Bob's Bitcoin lock transaction is semantically correct, i.e. pays the agreed upon amount to an output owned by both of them.
   Fixing this required a **breaking change** on the network layer and hence old versions are not compatible with this version.
 
-[unreleased]: https://github.com/eigenwallet/core/compare/5.0.5...HEAD
+[unreleased]: https://github.com/eigenwallet/core/compare/5.0.6...HEAD
+[5.0.6]: https://github.com/eigenwallet/core/compare/5.0.5...5.0.6
 [5.0.5]: https://github.com/eigenwallet/core/compare/5.0.4...5.0.5
 [5.0.4]: https://github.com/eigenwallet/core/compare/5.0.3...5.0.4
 [5.0.3]: https://github.com/eigenwallet/core/compare/5.0.2...5.0.3
