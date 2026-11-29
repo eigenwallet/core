@@ -16,7 +16,7 @@ mod lazy_store;
 use super::WormholeStore;
 use lazy_store::LazyWormholeStore;
 
-#[derive(Clone, Default)]
+#[derive(Clone, Debug, Default)]
 pub(crate) struct SwapPartners(Arc<Mutex<HashSet<PeerId>>>);
 
 impl SwapPartners {
