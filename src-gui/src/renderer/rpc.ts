@@ -282,6 +282,8 @@ export async function initializeContext() {
     use_tor: useTor,
     allow_onion_dials: store.getState().settings.allowOnionDials === true,
     enable_monero_tor: useMoneroTor,
+    enable_electrum_tor:
+      useTor && store.getState().settings.enableElectrumTor === true,
     rendezvous_points: rendezvousPoints,
   };
 

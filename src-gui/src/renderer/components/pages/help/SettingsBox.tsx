@@ -38,6 +38,7 @@ import {
   setTorEnabled,
   setAllowOnionDials,
   setEnableMoneroTor,
+  setEnableElectrumTor,
   setUseMoneroRpcPool,
   setMoneroRedeemPolicy,
   setMoneroRedeemAddress,
@@ -104,6 +105,7 @@ export default function SettingsBox() {
                 <TorSettings />
                 <OnionDialSettings />
                 <MoneroTorSettings />
+                <ElectrumTorSettings />
                 <DonationTipSetting />
                 <RedeemPolicySetting />
                 <RefundPolicySetting />
@@ -813,6 +815,43 @@ function MoneroTorSettings() {
       <TableCell>
         <Switch
           checked={enableMoneroTor}
+          onChange={handleChange}
+          color="primary"
+        />
+      </TableCell>
+    </TableRow>
+  );
+}
+
+/**
+ * A setting that allows you to enable or disable routing Electrum traffic through Tor.
+ * This setting is only visible when Tor is enabled.
+ */
+function ElectrumTorSettings() {
+  const dispatch = useAppDispatch();
+  const torEnabled = useSettings((settings) => settings.enableTor);
+  const enableElectrumTor = useSettings(
+    (settings) => settings.enableElectrumTor === true,
+  );
+
+  const handleChange = (event: React.ChangeEvent<HTMLInputElement>) =>
+    dispatch(setEnableElectrumTor(event.target.checked));
+
+  if (!torEnabled) {
+    return null;
+  }
+
+  return (
+    <TableRow>
+      <TableCell>
+        <SettingLabel
+          label="Route Electrum traffic through Tor"
+          tooltip="When enabled, the Bitcoin wallet connects to Electrum servers through Tor. This hides your IP address from them but slows down Bitcoin wallet syncing. Requires main Tor setting to be enabled."
+        />
+      </TableCell>
+      <TableCell>
+        <Switch
+          checked={enableElectrumTor}
           onChange={handleChange}
           color="primary"
         />

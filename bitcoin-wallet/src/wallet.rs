@@ -30,6 +30,7 @@ use std::collections::BTreeMap;
 use std::collections::HashMap;
 use std::collections::HashSet;
 use std::fmt::Debug;
+use std::net::SocketAddr;
 use std::path::Path;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -237,6 +238,9 @@ pub struct WalletConfig<Seed: BitcoinWalletSeed> {
     seed: Seed,
     network: Network,
     electrum_rpc_urls: Vec<String>,
+    /// SOCKS5 proxy all Electrum connections are made through.
+    #[builder(default)]
+    electrum_socks5_proxy: Option<SocketAddr>,
     persister: PersisterConfig,
     finality_confirmations: u32,
     target_block: u32,
@@ -258,9 +262,13 @@ impl<Seed: BitcoinWalletSeed> WalletBuilder<Seed> {
             .validate_config()
             .map_err(|e| anyhow!("Builder validation failed: {e}"))?;
 
-        let mut client = Client::new(&config.electrum_rpc_urls, config.sync_interval)
-            .await
-            .context("Failed to create Electrum client")?;
+        let mut client = Client::new(
+            &config.electrum_rpc_urls,
+            config.electrum_socks5_proxy,
+            config.sync_interval,
+        )
+        .await
+        .context("Failed to create Electrum client")?;
         client.subscription_idle_timeout = config.subscription_idle_timeout;
 
         match &config.persister {
@@ -517,7 +525,7 @@ impl Wallet {
         let wallet_exists = wallet_path.exists();
 
         // Connect to the electrum server.
-        let client = Client::new(electrum_rpc_urls, sync_interval).await?;
+        let client = Client::new(electrum_rpc_urls, None, sync_interval).await?;
 
         // Make sure the wallet directory exists.
         tokio::fs::create_dir_all(&wallet_dir).await?;
@@ -572,7 +580,7 @@ impl Wallet {
         Self::create_new(
             seed.derive_extended_private_key(network)?,
             network,
-            Client::new(electrum_rpc_urls, sync_interval)
+            Client::new(electrum_rpc_urls, None, sync_interval)
                 .await
                 .expect("Failed to create electrum client"),
             || {
@@ -2205,8 +2213,18 @@ where
 
 impl Client {
     /// Create a new client with multiple electrum servers for load balancing.
-    pub async fn new(electrum_rpc_urls: &[String], sync_interval: Duration) -> Result<Self> {
-        let balancer = ElectrumBalancer::new(electrum_rpc_urls.to_vec()).await?;
+    pub async fn new(
+        electrum_rpc_urls: &[String],
+        socks5_proxy: Option<SocketAddr>,
+        sync_interval: Duration,
+    ) -> Result<Self> {
+        let urls = electrum_rpc_urls.to_vec();
+        let balancer = match socks5_proxy {
+            Some(socks5_proxy) => {
+                ElectrumBalancer::new_with_socks5_proxy(urls, socks5_proxy).await?
+            }
+            None => ElectrumBalancer::new(urls).await?,
+        };
         let initial_last_sync = Instant::now()
             .checked_sub(sync_interval)
             .ok_or(anyhow!("failed to set last sync time"))?;

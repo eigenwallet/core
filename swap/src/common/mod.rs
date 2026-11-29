@@ -1,4 +1,5 @@
 pub mod tor;
+pub mod tor_socks5_proxy;
 pub mod tracing_util;
 
 use anyhow::anyhow;
