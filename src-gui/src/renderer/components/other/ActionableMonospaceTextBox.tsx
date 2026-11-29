@@ -1,10 +1,10 @@
 import { Box, Button, IconButton, Tooltip } from "@mui/material";
 import { FileCopyOutlined, QrCode as QrCodeIcon } from "@mui/icons-material";
-import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { useState } from "react";
 import MonospaceTextBox from "./MonospaceTextBox";
 import { Modal } from "@mui/material";
 import QRCode from "react-qr-code";
+import { copyToClipboard } from "utils/clipboard";
 
 type ModalProps = {
   open: boolean;
@@ -75,7 +75,7 @@ export default function ActionableMonospaceTextBox({
 
   const handleCopy = async () => {
     if (!content) return;
-    await writeText(content);
+    await copyToClipboard(content);
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
   };
