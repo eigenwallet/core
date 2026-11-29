@@ -144,7 +144,7 @@ mod tests {
         )
         .unwrap();
         let mut underpriced = alice_message1.clone();
-        underpriced.fee_rate = SwapFeeRate(2499);
+        underpriced.fee_rate = SwapFeeRate(1249);
         assert_eq!(
             bob_state0
                 .clone()
@@ -154,8 +154,8 @@ mod tests {
                 .downcast::<SwapFeeError>()
                 .unwrap(),
             SwapFeeError::RateOutsideLimits {
-                rate: SwapFeeRate(2499),
-                min: SwapFeeRate(2500),
+                rate: SwapFeeRate(1249),
+                min: SwapFeeRate(1250),
                 max: SwapFeeRate(15000),
             }
         );
