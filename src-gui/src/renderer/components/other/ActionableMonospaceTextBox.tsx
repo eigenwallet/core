@@ -4,6 +4,7 @@ import { useState } from "react";
 import MonospaceTextBox from "./MonospaceTextBox";
 import { Modal } from "@mui/material";
 import QRCode from "react-qr-code";
+import { copyToClipboard } from "utils/clipboard";
 
 type ModalProps = {
   open: boolean;
@@ -74,7 +75,7 @@ export default function ActionableMonospaceTextBox({
 
   const handleCopy = async () => {
     if (!content) return;
-    await navigator.clipboard.writeText(content);
+    await copyToClipboard(content);
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
   };

@@ -1,5 +1,6 @@
 import { Box, Tooltip } from "@mui/material";
 import { ReactNode, useState } from "react";
+import { copyToClipboard } from "utils/clipboard";
 
 type Props = {
   content: string;
@@ -15,7 +16,7 @@ export default function ClickToCopy({
   const [copied, setCopied] = useState(false);
 
   const handleCopy = async () => {
-    await navigator.clipboard.writeText(content);
+    await copyToClipboard(content);
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
   };
