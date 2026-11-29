@@ -33,12 +33,12 @@ mod tests {
     }
 
     #[test]
-    fn minimum_accepted_rate_is_half_the_estimate_but_at_least_one_sat_per_vbyte() {
+    fn minimum_accepted_rate_is_one_quarter_of_the_estimate_but_at_least_one_sat_per_vbyte() {
         for (estimate, min, max) in [
             (1000, 1000, 3000),
-            (1999, 1000, 5997),
-            (2001, 1001, 6003),
-            (5000, 2500, 15000),
+            (3308, 1000, 9924),
+            (4001, 1001, 12003),
+            (7000, 1750, 21000),
         ] {
             let limits =
                 common::swap_fee_limits(SwapFeeRate(estimate), Amount::from_sat(1_000_000))
