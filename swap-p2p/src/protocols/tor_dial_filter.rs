@@ -1,4 +1,4 @@
-//! Removes onion addresses from the dial candidates when Tor is disabled.
+//! Removes onion addresses from the dial candidates when onion dials are disabled.
 //!
 //! libp2p builds the address list of a dial from the
 //! [`NetworkBehaviour::handle_pending_outbound_connection`] results of all
@@ -25,16 +25,19 @@ fn is_onion(addr: &Multiaddr) -> bool {
 }
 
 /// Wraps a [`NetworkBehaviour`] and removes onion addresses from its dial
-/// candidates when Tor is disabled.
+/// candidates when onion dials are disabled.
 #[allow(missing_debug_implementations)]
 pub struct TorDialFilter<B> {
     inner: B,
-    tor_enabled: bool,
+    allow_onion_dials: bool,
 }
 
 impl<B> TorDialFilter<B> {
-    pub fn new(inner: B, tor_enabled: bool) -> Self {
-        Self { inner, tor_enabled }
+    pub fn new(inner: B, allow_onion_dials: bool) -> Self {
+        Self {
+            inner,
+            allow_onion_dials,
+        }
     }
 }
 
@@ -98,7 +101,7 @@ where
             effective_role,
         )?;
 
-        if self.tor_enabled {
+        if self.allow_onion_dials {
             return Ok(candidates);
         }
 

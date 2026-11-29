@@ -139,6 +139,7 @@ where
 pub async fn cli<T, B>(
     identity: identity::Keypair,
     maybe_tor_client: Option<Arc<TorClient<TokioRustlsRuntime>>>,
+    allow_onion_dials: bool,
     build_behaviour: B,
 ) -> Result<(Swarm<TorDialFilter<T>>, Option<DialPriorityTracker>)>
 where
@@ -148,7 +149,7 @@ where
     // The transport can dial onion addresses only with a Tor client.
     let tor_enabled = maybe_tor_client.is_some();
 
-    let (transport, tor_priority_tracker) = cli::transport::new(&identity, maybe_tor_client)?;
+    let (transport, tor_priority_tracker) = cli::transport::new(&identity, maybe_tor_client, allow_onion_dials)?;
 
     let swarm = SwarmBuilder::with_existing_identity(identity)
         .with_tokio()
@@ -157,7 +158,7 @@ where
         .with_behaviour(|_, relay| {
             TorDialFilter::new(
                 build_behaviour(relay, tor_priority_tracker.clone()),
-                tor_enabled,
+                tor_enabled && allow_onion_dials,
             )
         })?
         .with_swarm_config(|cfg| cfg.with_idle_connection_timeout(IDLE_CONNECTION_TIMEOUT))

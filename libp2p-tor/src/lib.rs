@@ -59,7 +59,6 @@ use futures::{
 use libp2p::{
     Multiaddr, Transport, TransportError,
     core::transport::{Boxed, DialOpts, ListenerId, TransportEvent},
-    multiaddr::Protocol,
 };
 use std::pin::Pin;
 use std::sync::Arc;
@@ -90,7 +89,7 @@ mod address;
 mod dial_limiter;
 mod provider;
 
-use address::{dangerous_extract, safe_extract};
+use address::{dangerous_extract, is_onion_address, safe_extract};
 pub use dial_limiter::{
     DialLimiter, DialLimiterError, DialPermit, DialPriority, DialPriorityConfig,
     DialPriorityTracker,
@@ -565,7 +564,7 @@ impl Transport for TorTransport {
 /// ends.
 pub struct DialLimiterTransport<O> {
     inner: Boxed<O>,
-    onion_dial_limiter: DialLimiter,
+    onion_dial_limiter: Option<DialLimiter>,
     clearnet_dial_limiter: DialLimiter,
     dial_timeout: Duration,
 }
@@ -574,7 +573,7 @@ impl<O> DialLimiterTransport<O> {
     #[must_use]
     pub fn new(
         inner: Boxed<O>,
-        onion_dial_limiter: DialLimiter,
+        onion_dial_limiter: Option<DialLimiter>,
         clearnet_dial_limiter: DialLimiter,
         dial_timeout: Duration,
     ) -> Self {
@@ -610,15 +609,14 @@ impl<O: Send + 'static> Transport for DialLimiterTransport<O> {
         addr: Multiaddr,
         opts: DialOpts,
     ) -> Result<Self::Dial, TransportError<Self::Error>> {
-        let inner_dial = self.inner.dial(addr.clone(), opts)?;
-        let is_onion = addr
-            .iter()
-            .any(|protocol| matches!(protocol, Protocol::Onion3(_)));
-        let dial_limiter = if is_onion {
-            self.onion_dial_limiter.clone()
+        let dial_limiter = if is_onion_address(&addr) {
+            self.onion_dial_limiter
+                .clone()
+                .ok_or_else(|| TransportError::MultiaddrNotSupported(addr.clone()))?
         } else {
             self.clearnet_dial_limiter.clone()
         };
+        let inner_dial = self.inner.dial(addr.clone(), opts)?;
         let dial_timeout = self.dial_timeout;
 
         Ok(Box::pin(async move {

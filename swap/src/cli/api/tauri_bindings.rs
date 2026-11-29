@@ -1337,6 +1337,8 @@ pub struct TauriSettings {
     pub electrum_rpc_urls: Vec<String>,
     /// Whether to initialize and use a tor client.
     pub use_tor: bool,
+    #[serde(default)]
+    pub allow_onion_dials: bool,
     /// Whether to route Monero wallet traffic through Tor
     pub enable_monero_tor: bool,
     /// The list of rendezvous points to connect to

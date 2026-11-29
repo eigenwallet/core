@@ -480,6 +480,7 @@ mod builder {
         is_testnet: bool,
         json: bool,
         tor: bool,
+        allow_onion_dials: bool,
         enable_monero_tor: bool,
         tauri_handle: Option<TauriHandle>,
         rendezvous_points: Vec<(PeerId, Vec<Multiaddr>)>,
@@ -504,6 +505,7 @@ mod builder {
                 is_testnet: false,
                 json: false,
                 tor: false,
+                allow_onion_dials: true,
                 enable_monero_tor: false,
                 tauri_handle: None,
                 rendezvous_points: Vec::new(),
@@ -550,6 +552,11 @@ mod builder {
         /// Whether to initialize a Tor client (default false)
         pub fn with_tor(mut self, tor: bool) -> Self {
             self.tor = tor;
+            self
+        }
+
+        pub fn with_onion_dials(mut self, allow: bool) -> Self {
+            self.allow_onion_dials = allow;
             self
         }
 
@@ -926,6 +933,7 @@ mod builder {
                 let (mut swarm, tor_priority_tracker) = crate::network::swarm::cli(
                     identity.clone(),
                     tor_client_for_swarm,
+                    self.allow_onion_dials,
                     |relay, tor_priority_tracker| {
                         crate::cli::Behaviour::new(
                             env_config,
