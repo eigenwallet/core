@@ -295,6 +295,37 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn only_dials_wormholes_for_funded_swap_partners() {
+        use crate::network::wormhole::bob::Behaviour;
+        use libp2p::core::Endpoint;
+        use libp2p::swarm::{ConnectionId, NetworkBehaviour};
+
+        let peer = PeerId::random();
+        let addr: Multiaddr = "/ip4/127.0.0.1/tcp/9939".parse().unwrap();
+        let db = MockStore::new(vec![(peer, addr.clone(), true)]);
+        let mut behaviour = Behaviour::new(db, None);
+        poll_until_flushed(&mut behaviour.store).await;
+
+        let dial = |behaviour: &mut Behaviour, peer| {
+            behaviour
+                .handle_pending_outbound_connection(
+                    ConnectionId::new_unchecked(1),
+                    Some(peer),
+                    &[],
+                    Endpoint::Dialer,
+                )
+                .unwrap()
+        };
+        assert!(dial(&mut behaviour, peer).is_empty());
+        behaviour.swap_partners.insert(peer);
+        assert_eq!(dial(&mut behaviour, peer), vec![addr.clone()]);
+
+        let other = PeerId::random();
+        behaviour.store.insert(other, addr, true);
+        assert!(dial(&mut behaviour, other).is_empty());
+    }
+
+    #[tokio::test]
     async fn insert_flushes_to_db() {
         let db = MockStore::new(vec![]);
 

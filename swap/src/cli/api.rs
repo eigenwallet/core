@@ -971,7 +971,8 @@ mod builder {
                     db_for_swarm,
                     self.tauri_handle.clone(),
                     tor_priority_tracker,
-                )?;
+                )
+                .await?;
 
                 let event_loop_task = tokio::spawn(event_loop.run());
 

@@ -155,7 +155,7 @@ pub struct EventLoop {
 }
 
 impl EventLoop {
-    pub fn new(
+    pub async fn new(
         swarm: Swarm<TorDialFilter<Behaviour>>,
         db: Arc<dyn Database + Send + Sync>,
         tauri_handle: Option<TauriHandle>,
@@ -180,6 +180,12 @@ impl EventLoop {
         let (cached_quotes_sender, cached_quotes_receiver) =
             tokio::sync::watch::channel(Vec::new());
 
+        let swap_partners = swarm.behaviour().wormhole.swap_partners.clone();
+        for (peer, _, state) in db.all().await.context("Failed to load swap partners")? {
+            if matches!(state, crate::protocol::State::Bob(bob) if bob.is_at_or_past_btc_locked()) {
+                swap_partners.insert(peer);
+            }
+        }
         let event_loop = EventLoop {
             swarm,
             db,
@@ -202,6 +208,7 @@ impl EventLoop {
         };
 
         let handle = EventLoopHandle {
+            swap_partners,
             execution_setup_sender,
             encrypted_signature_sender,
             cooperative_xmr_redeem_sender,
@@ -616,6 +623,7 @@ impl EventLoop {
 
 #[derive(Debug, Clone)]
 pub struct EventLoopHandle {
+    swap_partners: crate::network::wormhole::bob::SwapPartners,
     /// When a (PeerId, NewSwap) tuple is sent into this channel, the EventLoop will:
     /// 1. Trigger the swap setup protocol with the specified peer to negotiate the swap parameters
     /// 2. Return the resulting State2 and the still open setup if successful
@@ -905,6 +913,10 @@ pub struct SwapEventLoopHandle {
 }
 
 impl SwapEventLoopHandle {
+    pub(crate) fn allow_wormhole_dials(&self) {
+        self.handle.swap_partners.insert(self.peer_id);
+    }
+
     pub async fn recv_transfer_proof(&mut self) -> Result<monero::TransferProof> {
         let receiver = self
             .transfer_proof_receiver

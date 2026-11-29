@@ -1,4 +1,5 @@
-use std::sync::Arc;
+use std::collections::HashSet;
+use std::sync::{Arc, Mutex};
 use std::task::{Context, Poll};
 
 use libp2p::request_response;
@@ -15,7 +16,27 @@ mod lazy_store;
 use super::WormholeStore;
 use lazy_store::LazyWormholeStore;
 
+#[derive(Clone, Default)]
+pub(crate) struct SwapPartners(Arc<Mutex<HashSet<PeerId>>>);
+
+impl SwapPartners {
+    pub(crate) fn insert(&self, peer: PeerId) {
+        self.0
+            .lock()
+            .expect("swap partners lock poisoned")
+            .insert(peer);
+    }
+
+    fn contains(&self, peer: &PeerId) -> bool {
+        self.0
+            .lock()
+            .expect("swap partners lock poisoned")
+            .contains(peer)
+    }
+}
+
 pub struct Behaviour {
+    pub(crate) swap_partners: SwapPartners,
     inner: proto::InnerBehaviour,
     store: LazyWormholeStore,
     tor_priority_tracker: Option<DialPriorityTracker>,
@@ -27,6 +48,7 @@ impl Behaviour {
         tor_priority_tracker: Option<DialPriorityTracker>,
     ) -> Self {
         Self {
+            swap_partners: SwapPartners::default(),
             inner: proto::bob(),
             store: LazyWormholeStore::new(db),
             tor_priority_tracker,
@@ -80,6 +102,9 @@ impl NetworkBehaviour for Behaviour {
         let Some(peer_id) = maybe_peer else {
             return Ok(vec![]);
         };
+        if !self.swap_partners.contains(&peer_id) {
+            return Ok(vec![]);
+        }
         let Some(addr) = self.store.get(&peer_id) else {
             return Ok(vec![]);
         };

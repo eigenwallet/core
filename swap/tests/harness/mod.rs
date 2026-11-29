@@ -951,7 +951,7 @@ impl BobParams {
             .await?;
         swarm.add_peer_address(self.alice_peer_id, self.alice_address.clone());
 
-        cli::EventLoop::new(swarm, db.clone(), None, tor_priority_tracker)
+        cli::EventLoop::new(swarm, db.clone(), None, tor_priority_tracker).await
     }
 }
 
