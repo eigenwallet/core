@@ -7,6 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Accept swap fee rates down to one quarter of the local estimate, with a minimum of 1 sat/vB.
 - ASB: Add HTX and Hyperliquid as sources for the XMR/BTC price.
   They are on by default.
   Set `maker.price_ticker_source_htx_enabled = false` or `maker.price_ticker_source_hyperliquid_enabled = false` to turn one off.
