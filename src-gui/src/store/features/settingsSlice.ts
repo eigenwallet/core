@@ -13,6 +13,15 @@ export const DONATE_TO_DEVELOPMENT_OPTIONS: Exclude<
   false
 >[] = [0, 0.005, 0.012, 0.02];
 
+export const UI_ZOOM_PERCENT_MIN = 50;
+export const UI_ZOOM_PERCENT_MAX = 300;
+export const UI_ZOOM_PERCENT_STEP = 10;
+export const UI_ZOOM_PERCENT_DEFAULT = 100;
+
+export function clampUiZoomPercent(percent: number): number {
+  return Math.min(UI_ZOOM_PERCENT_MAX, Math.max(UI_ZOOM_PERCENT_MIN, percent));
+}
+
 const MIN_TIME_BETWEEN_DEFAULT_NODES_APPLY = 7 * 24 * 60 * 60 * 1000; // 7 days
 const MIN_TIME_BETWEEN_DEFAULT_RENDEZVOUS_APPLY = 7 * 24 * 60 * 60 * 1000; // 7 days
 
@@ -21,6 +30,8 @@ export interface SettingsState {
   nodesV2: Record<Network, Record<Blockchain, string[]>>;
   /// Which theme to use
   theme: Theme;
+  /// Zoom of the whole GUI in percent
+  uiZoomPercent: number;
   /// Whether to fetch fiat prices from the internet
   fetchFiatPrices: boolean;
   fiatCurrency: FiatCurrency;
@@ -121,6 +132,7 @@ export enum FiatCurrency {
 const initialState: SettingsState = {
   nodesV2: DEFAULT_NODES,
   theme: Theme.Dark,
+  uiZoomPercent: UI_ZOOM_PERCENT_DEFAULT,
   fetchFiatPrices: false,
   fiatCurrency: FiatCurrency.Usd,
   enableTor: true,
@@ -167,6 +179,9 @@ const alertsSlice = createSlice({
     },
     setTheme(slice, action: PayloadAction<Theme>) {
       slice.theme = action.payload;
+    },
+    setUiZoomPercent(slice, action: PayloadAction<number>) {
+      slice.uiZoomPercent = clampUiZoomPercent(action.payload);
     },
     setFetchFiatPrices(slice, action: PayloadAction<boolean>) {
       slice.fetchFiatPrices = action.payload;
@@ -377,6 +392,7 @@ const alertsSlice = createSlice({
 export const {
   moveUpNode,
   setTheme,
+  setUiZoomPercent,
   addNode,
   removeNode,
   resetSettings,

@@ -8,9 +8,11 @@ import {
   IconButton,
   Box,
   Tooltip,
+  InputAdornment,
   Select,
   MenuItem,
   TableHead,
+  TextField,
   Paper,
   Button,
   Dialog,
@@ -35,6 +37,11 @@ import {
   setEnableApollo,
   setFiatCurrency,
   setTheme,
+  setUiZoomPercent,
+  clampUiZoomPercent,
+  UI_ZOOM_PERCENT_MAX,
+  UI_ZOOM_PERCENT_MIN,
+  UI_ZOOM_PERCENT_STEP,
   setTorEnabled,
   setAllowOnionDials,
   setEnableMoneroTor,
@@ -50,7 +57,7 @@ import { Blockchain, Network } from "store/types";
 import { useAppDispatch, useNodes, useSettings } from "store/hooks";
 import ValidatedTextField from "renderer/components/other/ValidatedTextField";
 import HelpIcon from "@mui/icons-material/HelpOutline";
-import { ReactNode, useState } from "react";
+import { ReactNode, useEffect, useState } from "react";
 import { Theme } from "renderer/components/theme";
 import {
   Add,
@@ -59,6 +66,7 @@ import {
   Edit,
   HourglassEmpty,
   Refresh,
+  Remove,
 } from "@mui/icons-material";
 
 import { getNetwork } from "store/config";
@@ -113,6 +121,7 @@ export default function SettingsBox() {
                 <ApolloSetting />
                 <FetchFiatPricesSetting />
                 <ThemeSetting />
+                <UiZoomSetting />
                 <RendezvousPointsSetting />
               </TableBody>
             </Table>
@@ -544,6 +553,105 @@ function ThemeSetting() {
             </MenuItem>
           ))}
         </Select>
+      </TableCell>
+    </TableRow>
+  );
+}
+
+function isValidUiZoomPercent(value: string): boolean {
+  if (!/^\d+$/.test(value)) return false;
+
+  const percent = Number(value);
+  return percent >= UI_ZOOM_PERCENT_MIN && percent <= UI_ZOOM_PERCENT_MAX;
+}
+
+/**
+ * A setting that allows you to zoom the whole GUI in and out.
+ */
+function UiZoomSetting() {
+  const uiZoomPercent = useSettings((s) => s.uiZoomPercent);
+  const dispatch = useAppDispatch();
+  const [draft, setDraft] = useState(String(uiZoomPercent));
+
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- sync the draft with the applied zoom
+  useEffect(() => setDraft(String(uiZoomPercent)), [uiZoomPercent]);
+
+  const isDraftValid = isValidUiZoomPercent(draft);
+  const draftPercent = Number(draft);
+
+  // The Android webview does not support zooming
+  if (/android/i.test(navigator.userAgent)) return null;
+
+  return (
+    <TableRow>
+      <TableCell>
+        <SettingLabel
+          label="Zoom"
+          tooltip="Scales the whole interface. You can also hold Ctrl (Cmd on macOS) and press +, - or 0."
+        />
+      </TableCell>
+      <TableCell>
+        <Box
+          component="form"
+          sx={{ display: "flex", alignItems: "center", gap: 1 }}
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (!isDraftValid) return;
+            dispatch(setUiZoomPercent(draftPercent));
+          }}
+        >
+          <IconButton
+            aria-label="Zoom out"
+            disabled={!isDraftValid || draftPercent <= UI_ZOOM_PERCENT_MIN}
+            onClick={() =>
+              setDraft(
+                String(clampUiZoomPercent(draftPercent - UI_ZOOM_PERCENT_STEP)),
+              )
+            }
+          >
+            <Remove />
+          </IconButton>
+          <Tooltip
+            open={!isDraftValid}
+            title={`Enter a whole number between ${UI_ZOOM_PERCENT_MIN} and ${UI_ZOOM_PERCENT_MAX}`}
+            placement="top"
+            arrow
+          >
+            <TextField
+              value={draft}
+              onChange={(event) => setDraft(event.target.value.trim())}
+              error={!isDraftValid}
+              variant="outlined"
+              fullWidth
+              slotProps={{
+                htmlInput: { inputMode: "numeric", "aria-label": "Zoom" },
+                input: {
+                  endAdornment: (
+                    <InputAdornment position="end">%</InputAdornment>
+                  ),
+                },
+              }}
+            />
+          </Tooltip>
+          <IconButton
+            aria-label="Zoom in"
+            disabled={!isDraftValid || draftPercent >= UI_ZOOM_PERCENT_MAX}
+            onClick={() =>
+              setDraft(
+                String(clampUiZoomPercent(draftPercent + UI_ZOOM_PERCENT_STEP)),
+              )
+            }
+          >
+            <Add />
+          </IconButton>
+          <Button
+            type="submit"
+            variant="contained"
+            disabled={!isDraftValid || draftPercent === uiZoomPercent}
+          >
+            Apply
+          </Button>
+        </Box>
       </TableCell>
     </TableRow>
   );
