@@ -38,6 +38,7 @@ import {
   setFiatCurrency,
   setTheme,
   setUiZoomPercent,
+  clampUiZoomPercent,
   UI_ZOOM_PERCENT_MAX,
   UI_ZOOM_PERCENT_MIN,
   UI_ZOOM_PERCENT_STEP,
@@ -576,6 +577,7 @@ function UiZoomSetting() {
   useEffect(() => setDraft(String(uiZoomPercent)), [uiZoomPercent]);
 
   const isDraftValid = isValidUiZoomPercent(draft);
+  const draftPercent = Number(draft);
 
   return (
     <TableRow>
@@ -592,15 +594,17 @@ function UiZoomSetting() {
           onSubmit={(event) => {
             event.preventDefault();
             if (!isDraftValid) return;
-            dispatch(setUiZoomPercent(Number(draft)));
+            dispatch(setUiZoomPercent(draftPercent));
           }}
         >
           <IconButton
             aria-label="Zoom out"
             sx={{ mt: 1 }}
-            disabled={uiZoomPercent <= UI_ZOOM_PERCENT_MIN}
+            disabled={!isDraftValid || draftPercent <= UI_ZOOM_PERCENT_MIN}
             onClick={() =>
-              dispatch(setUiZoomPercent(uiZoomPercent - UI_ZOOM_PERCENT_STEP))
+              setDraft(
+                String(clampUiZoomPercent(draftPercent - UI_ZOOM_PERCENT_STEP)),
+              )
             }
           >
             <Remove />
@@ -626,9 +630,11 @@ function UiZoomSetting() {
           <IconButton
             aria-label="Zoom in"
             sx={{ mt: 1 }}
-            disabled={uiZoomPercent >= UI_ZOOM_PERCENT_MAX}
+            disabled={!isDraftValid || draftPercent >= UI_ZOOM_PERCENT_MAX}
             onClick={() =>
-              dispatch(setUiZoomPercent(uiZoomPercent + UI_ZOOM_PERCENT_STEP))
+              setDraft(
+                String(clampUiZoomPercent(draftPercent + UI_ZOOM_PERCENT_STEP)),
+              )
             }
           >
             <Add />
@@ -637,7 +643,7 @@ function UiZoomSetting() {
             type="submit"
             variant="contained"
             sx={{ mt: 1.25 }}
-            disabled={!isDraftValid || Number(draft) === uiZoomPercent}
+            disabled={!isDraftValid || draftPercent === uiZoomPercent}
           >
             Apply
           </Button>

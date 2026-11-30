@@ -18,6 +18,10 @@ export const UI_ZOOM_PERCENT_MAX = 300;
 export const UI_ZOOM_PERCENT_STEP = 10;
 export const UI_ZOOM_PERCENT_DEFAULT = 100;
 
+export function clampUiZoomPercent(percent: number): number {
+  return Math.min(UI_ZOOM_PERCENT_MAX, Math.max(UI_ZOOM_PERCENT_MIN, percent));
+}
+
 const MIN_TIME_BETWEEN_DEFAULT_NODES_APPLY = 7 * 24 * 60 * 60 * 1000; // 7 days
 const MIN_TIME_BETWEEN_DEFAULT_RENDEZVOUS_APPLY = 7 * 24 * 60 * 60 * 1000; // 7 days
 
@@ -177,10 +181,7 @@ const alertsSlice = createSlice({
       slice.theme = action.payload;
     },
     setUiZoomPercent(slice, action: PayloadAction<number>) {
-      slice.uiZoomPercent = Math.min(
-        UI_ZOOM_PERCENT_MAX,
-        Math.max(UI_ZOOM_PERCENT_MIN, action.payload),
-      );
+      slice.uiZoomPercent = clampUiZoomPercent(action.payload);
     },
     setFetchFiatPrices(slice, action: PayloadAction<boolean>) {
       slice.fetchFiatPrices = action.payload;
