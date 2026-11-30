@@ -579,6 +579,9 @@ function UiZoomSetting() {
   const isDraftValid = isValidUiZoomPercent(draft);
   const draftPercent = Number(draft);
 
+  // The Android webview does not support zooming
+  if (/android/i.test(navigator.userAgent)) return null;
+
   return (
     <TableRow>
       <TableCell>
