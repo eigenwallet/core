@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- GUI: The window can now be maximized and put into full screen. We removed the maximum window size of 1200x900.
+
 ## [5.0.6] - 2026-11-29
 
 - Only dial a maker’s wormhole after starting a swap with that maker. The GUI now requires enabling “Connect to onion services” in Settings to dial onion peers.
