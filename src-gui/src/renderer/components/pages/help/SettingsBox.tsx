@@ -590,7 +590,7 @@ function UiZoomSetting() {
       <TableCell>
         <Box
           component="form"
-          sx={{ display: "flex", alignItems: "flex-start", gap: 1 }}
+          sx={{ display: "flex", alignItems: "center", gap: 1 }}
           onSubmit={(event) => {
             event.preventDefault();
             if (!isDraftValid) return;
@@ -599,7 +599,6 @@ function UiZoomSetting() {
         >
           <IconButton
             aria-label="Zoom out"
-            sx={{ mt: 1 }}
             disabled={!isDraftValid || draftPercent <= UI_ZOOM_PERCENT_MIN}
             onClick={() =>
               setDraft(
@@ -609,27 +608,30 @@ function UiZoomSetting() {
           >
             <Remove />
           </IconButton>
-          <TextField
-            value={draft}
-            onChange={(event) => setDraft(event.target.value.trim())}
-            error={!isDraftValid}
-            helperText={
-              isDraftValid
-                ? ""
-                : `Enter a whole number between ${UI_ZOOM_PERCENT_MIN} and ${UI_ZOOM_PERCENT_MAX}`
-            }
-            variant="outlined"
-            fullWidth
-            slotProps={{
-              htmlInput: { inputMode: "numeric", "aria-label": "Zoom" },
-              input: {
-                endAdornment: <InputAdornment position="end">%</InputAdornment>,
-              },
-            }}
-          />
+          <Tooltip
+            open={!isDraftValid}
+            title={`Enter a whole number between ${UI_ZOOM_PERCENT_MIN} and ${UI_ZOOM_PERCENT_MAX}`}
+            placement="top"
+            arrow
+          >
+            <TextField
+              value={draft}
+              onChange={(event) => setDraft(event.target.value.trim())}
+              error={!isDraftValid}
+              variant="outlined"
+              fullWidth
+              slotProps={{
+                htmlInput: { inputMode: "numeric", "aria-label": "Zoom" },
+                input: {
+                  endAdornment: (
+                    <InputAdornment position="end">%</InputAdornment>
+                  ),
+                },
+              }}
+            />
+          </Tooltip>
           <IconButton
             aria-label="Zoom in"
-            sx={{ mt: 1 }}
             disabled={!isDraftValid || draftPercent >= UI_ZOOM_PERCENT_MAX}
             onClick={() =>
               setDraft(
@@ -642,7 +644,6 @@ function UiZoomSetting() {
           <Button
             type="submit"
             variant="contained"
-            sx={{ mt: 1.25 }}
             disabled={!isDraftValid || draftPercent === uiZoomPercent}
           >
             Apply
