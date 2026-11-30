@@ -8,9 +8,11 @@ import {
   IconButton,
   Box,
   Tooltip,
+  InputAdornment,
   Select,
   MenuItem,
   TableHead,
+  TextField,
   Paper,
   Button,
   Dialog,
@@ -54,7 +56,7 @@ import { Blockchain, Network } from "store/types";
 import { useAppDispatch, useNodes, useSettings } from "store/hooks";
 import ValidatedTextField from "renderer/components/other/ValidatedTextField";
 import HelpIcon from "@mui/icons-material/HelpOutline";
-import { ReactNode, useState } from "react";
+import { ReactNode, useEffect, useState } from "react";
 import { Theme } from "renderer/components/theme";
 import {
   Add,
@@ -63,6 +65,7 @@ import {
   Edit,
   HourglassEmpty,
   Refresh,
+  Remove,
 } from "@mui/icons-material";
 
 import { getNetwork } from "store/config";
@@ -554,13 +557,12 @@ function ThemeSetting() {
   );
 }
 
-const UI_ZOOM_PERCENT_OPTIONS = Array.from(
-  {
-    length:
-      (UI_ZOOM_PERCENT_MAX - UI_ZOOM_PERCENT_MIN) / UI_ZOOM_PERCENT_STEP + 1,
-  },
-  (_, index) => UI_ZOOM_PERCENT_MIN + index * UI_ZOOM_PERCENT_STEP,
-);
+function isValidUiZoomPercent(value: string): boolean {
+  if (!/^\d+$/.test(value)) return false;
+
+  const percent = Number(value);
+  return percent >= UI_ZOOM_PERCENT_MIN && percent <= UI_ZOOM_PERCENT_MAX;
+}
 
 /**
  * A setting that allows you to zoom the whole GUI in and out.
@@ -568,6 +570,12 @@ const UI_ZOOM_PERCENT_OPTIONS = Array.from(
 function UiZoomSetting() {
   const uiZoomPercent = useSettings((s) => s.uiZoomPercent);
   const dispatch = useAppDispatch();
+  const [draft, setDraft] = useState(String(uiZoomPercent));
+
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- sync the draft with the applied zoom
+  useEffect(() => setDraft(String(uiZoomPercent)), [uiZoomPercent]);
+
+  const isDraftValid = isValidUiZoomPercent(draft);
 
   return (
     <TableRow>
@@ -578,18 +586,62 @@ function UiZoomSetting() {
         />
       </TableCell>
       <TableCell>
-        <Select
-          value={uiZoomPercent}
-          onChange={(e) => dispatch(setUiZoomPercent(Number(e.target.value)))}
-          variant="outlined"
-          fullWidth
+        <Box
+          component="form"
+          sx={{ display: "flex", alignItems: "flex-start", gap: 1 }}
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (!isDraftValid) return;
+            dispatch(setUiZoomPercent(Number(draft)));
+          }}
         >
-          {UI_ZOOM_PERCENT_OPTIONS.map((percent) => (
-            <MenuItem key={percent} value={percent}>
-              {percent}%
-            </MenuItem>
-          ))}
-        </Select>
+          <IconButton
+            aria-label="Zoom out"
+            sx={{ mt: 1 }}
+            disabled={uiZoomPercent <= UI_ZOOM_PERCENT_MIN}
+            onClick={() =>
+              dispatch(setUiZoomPercent(uiZoomPercent - UI_ZOOM_PERCENT_STEP))
+            }
+          >
+            <Remove />
+          </IconButton>
+          <TextField
+            value={draft}
+            onChange={(event) => setDraft(event.target.value.trim())}
+            error={!isDraftValid}
+            helperText={
+              isDraftValid
+                ? ""
+                : `Enter a whole number between ${UI_ZOOM_PERCENT_MIN} and ${UI_ZOOM_PERCENT_MAX}`
+            }
+            variant="outlined"
+            fullWidth
+            slotProps={{
+              htmlInput: { inputMode: "numeric", "aria-label": "Zoom" },
+              input: {
+                endAdornment: <InputAdornment position="end">%</InputAdornment>,
+              },
+            }}
+          />
+          <IconButton
+            aria-label="Zoom in"
+            sx={{ mt: 1 }}
+            disabled={uiZoomPercent >= UI_ZOOM_PERCENT_MAX}
+            onClick={() =>
+              dispatch(setUiZoomPercent(uiZoomPercent + UI_ZOOM_PERCENT_STEP))
+            }
+          >
+            <Add />
+          </IconButton>
+          <Button
+            type="submit"
+            variant="contained"
+            sx={{ mt: 1.25 }}
+            disabled={!isDraftValid || Number(draft) === uiZoomPercent}
+          >
+            Apply
+          </Button>
+        </Box>
       </TableCell>
     </TableRow>
   );
