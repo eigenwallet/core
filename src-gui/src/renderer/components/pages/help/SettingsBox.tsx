@@ -35,6 +35,10 @@ import {
   setEnableApollo,
   setFiatCurrency,
   setTheme,
+  setUiZoomPercent,
+  UI_ZOOM_PERCENT_MAX,
+  UI_ZOOM_PERCENT_MIN,
+  UI_ZOOM_PERCENT_STEP,
   setTorEnabled,
   setAllowOnionDials,
   setEnableMoneroTor,
@@ -113,6 +117,7 @@ export default function SettingsBox() {
                 <ApolloSetting />
                 <FetchFiatPricesSetting />
                 <ThemeSetting />
+                <UiZoomSetting />
                 <RendezvousPointsSetting />
               </TableBody>
             </Table>
@@ -541,6 +546,47 @@ function ThemeSetting() {
           {Object.values(Theme).map((themeValue) => (
             <MenuItem key={themeValue} value={themeValue}>
               {themeValue.charAt(0).toUpperCase() + themeValue.slice(1)}
+            </MenuItem>
+          ))}
+        </Select>
+      </TableCell>
+    </TableRow>
+  );
+}
+
+const UI_ZOOM_PERCENT_OPTIONS = Array.from(
+  {
+    length:
+      (UI_ZOOM_PERCENT_MAX - UI_ZOOM_PERCENT_MIN) / UI_ZOOM_PERCENT_STEP + 1,
+  },
+  (_, index) => UI_ZOOM_PERCENT_MIN + index * UI_ZOOM_PERCENT_STEP,
+);
+
+/**
+ * A setting that allows you to zoom the whole GUI in and out.
+ */
+function UiZoomSetting() {
+  const uiZoomPercent = useSettings((s) => s.uiZoomPercent);
+  const dispatch = useAppDispatch();
+
+  return (
+    <TableRow>
+      <TableCell>
+        <SettingLabel
+          label="Zoom"
+          tooltip="Scales the whole interface. You can also hold Ctrl (Cmd on macOS) and press +, - or 0."
+        />
+      </TableCell>
+      <TableCell>
+        <Select
+          value={uiZoomPercent}
+          onChange={(e) => dispatch(setUiZoomPercent(Number(e.target.value)))}
+          variant="outlined"
+          fullWidth
+        >
+          {UI_ZOOM_PERCENT_OPTIONS.map((percent) => (
+            <MenuItem key={percent} value={percent}>
+              {percent}%
             </MenuItem>
           ))}
         </Select>

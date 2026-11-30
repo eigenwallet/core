@@ -12,7 +12,14 @@ import SwapPage from "./pages/swap/SwapPage";
 import WalletPage from "./pages/wallet/WalletPage";
 import GlobalSnackbarProvider from "./snackbar/GlobalSnackbarProvider";
 import UpdaterDialog from "./modal/updater/UpdaterDialog";
-import { useSettings } from "store/hooks";
+import { useAppDispatch, useSettings } from "store/hooks";
+import {
+  setUiZoomPercent,
+  UI_ZOOM_PERCENT_DEFAULT,
+  UI_ZOOM_PERCENT_STEP,
+} from "store/features/settingsSlice";
+import { getCurrentWebview } from "@tauri-apps/api/webview";
+import logger from "utils/logger";
 import { Theme as ThemeEnum, themes } from "./theme";
 import { useEffect } from "react";
 import { setupBackgroundTasks } from "renderer/background";
@@ -37,10 +44,44 @@ declare module "@mui/material/styles" {
   }
 }
 
+/// Applies the zoom setting to the webview and binds Ctrl/Cmd with +, - and 0 to it.
+function useUiZoom() {
+  const uiZoomPercent = useSettings((s) => s.uiZoomPercent);
+  const dispatch = useAppDispatch();
+
+  useEffect(() => {
+    getCurrentWebview()
+      .setZoom(uiZoomPercent / 100)
+      .catch((error) => logger.error(error, "Failed to set the UI zoom"));
+  }, [uiZoomPercent]);
+
+  useEffect(() => {
+    function onKeyDown(event: KeyboardEvent) {
+      if (!event.ctrlKey && !event.metaKey) return;
+
+      const targetPercent = {
+        "+": uiZoomPercent + UI_ZOOM_PERCENT_STEP,
+        "=": uiZoomPercent + UI_ZOOM_PERCENT_STEP,
+        "-": uiZoomPercent - UI_ZOOM_PERCENT_STEP,
+        "0": UI_ZOOM_PERCENT_DEFAULT,
+      }[event.key];
+      if (targetPercent === undefined) return;
+
+      event.preventDefault();
+      dispatch(setUiZoomPercent(targetPercent));
+    }
+
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [uiZoomPercent, dispatch]);
+}
+
 export default function App() {
   useEffect(() => {
     setupBackgroundTasks();
   }, []);
+
+  useUiZoom();
 
   const theme = useSettings((s) => s.theme);
   const currentTheme = themes[theme] || themes[ThemeEnum.Dark];
