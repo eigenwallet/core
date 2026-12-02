@@ -2,21 +2,21 @@
 
 use crate::bitcoin::{self, CancelTimelock, PunishTimelock};
 use crate::bitcoin::{
-    Address, Amount, PublicKey, Transaction, TxLock, build_shared_output_descriptor,
+    Address, Amount, PublicKey, Transaction, TxLock, build_multisig_satisfier,
+    build_shared_output_descriptor,
 };
 use ::bitcoin::Weight;
 use ::bitcoin::sighash::SighashCache;
 use ::bitcoin::transaction::Version;
 use ::bitcoin::{
     EcdsaSighashType, OutPoint, ScriptBuf, Sequence, TxIn, TxOut, Txid,
-    locktime::absolute::LockTime as PackedLockTime, secp256k1, sighash::SegwitV0Sighash as Sighash,
+    locktime::absolute::LockTime as PackedLockTime, sighash::SegwitV0Sighash as Sighash,
 };
 use anyhow::Result;
 use bdk_wallet::miniscript::Descriptor;
 use bitcoin_wallet::primitives::Watchable;
 use ecdsa_fun::Signature;
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
 
 /// Transaction format agreed during swap setup. Missing fields in stored swaps
 /// mean Legacy: changing their format would invalidate the exchanged signatures.
@@ -138,38 +138,7 @@ impl TxCancel {
         (A, sig_a): (PublicKey, Signature),
         (B, sig_b): (PublicKey, Signature),
     ) -> Result<Transaction> {
-        let satisfier = {
-            let mut satisfier = HashMap::with_capacity(2);
-
-            let A = ::bitcoin::PublicKey {
-                compressed: true,
-                inner: secp256k1::PublicKey::from_slice(&A.0.to_bytes())?,
-            };
-            let B = ::bitcoin::PublicKey {
-                compressed: true,
-                inner: secp256k1::PublicKey::from_slice(&B.0.to_bytes())?,
-            };
-
-            // The order in which these are inserted doesn't matter
-            let sig_a = secp256k1::ecdsa::Signature::from_compact(&sig_a.to_bytes())?;
-            let sig_b = secp256k1::ecdsa::Signature::from_compact(&sig_b.to_bytes())?;
-            satisfier.insert(
-                A,
-                ::bitcoin::ecdsa::Signature {
-                    signature: sig_a,
-                    sighash_type: EcdsaSighashType::All,
-                },
-            );
-            satisfier.insert(
-                B,
-                ::bitcoin::ecdsa::Signature {
-                    signature: sig_b,
-                    sighash_type: EcdsaSighashType::All,
-                },
-            );
-
-            satisfier
-        };
+        let satisfier = build_multisig_satisfier((A, sig_a), (B, sig_b))?;
 
         let mut tx_cancel = self.inner;
         self.lock_output_descriptor

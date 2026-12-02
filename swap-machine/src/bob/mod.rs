@@ -667,7 +667,7 @@ impl State1 {
             self.cancel_refund_version,
         )?;
 
-        bitcoin::verify_sig(&self.A, &tx_cancel.digest(), &msg.tx_cancel_sig)
+        bitcoin::verify_sig_disallow_high_s(&self.A, &tx_cancel.digest(), &msg.tx_cancel_sig)
             .context("Couldn't verify Alice's signatures on TxCancel")?;
 
         // Depending on which signatures we get, verify and store them
@@ -718,7 +718,11 @@ impl State1 {
                     self.remaining_refund_timelock
                         .context("missing remaining_refund_timelock")?,
                 )?;
-                bitcoin::verify_sig(&self.A, &tx_reclaim.digest(), &tx_reclaim_sig)?;
+                bitcoin::verify_sig_disallow_high_s(
+                    &self.A,
+                    &tx_reclaim.digest(),
+                    &tx_reclaim_sig,
+                )?;
 
                 RefundSignatures::Partial {
                     tx_partial_refund_encsig,

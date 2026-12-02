@@ -619,8 +619,12 @@ impl State2 {
         )?;
 
         // Check if the provided signature by Bob is valid for the transaction
-        swap_core::bitcoin::verify_sig(&self.B, &tx_cancel.digest(), &msg.tx_cancel_sig)
-            .context("Failed to verify cancel transaction")?;
+        swap_core::bitcoin::verify_sig_disallow_high_s(
+            &self.B,
+            &tx_cancel.digest(),
+            &msg.tx_cancel_sig,
+        )
+        .context("Failed to verify cancel transaction")?;
 
         // Create the TxPunish transaction ourself
         let tx_punish = swap_core::bitcoin::TxPunish::new(
@@ -631,8 +635,12 @@ impl State2 {
         );
 
         // Check if the provided signature by Bob is valid for the transaction
-        swap_core::bitcoin::verify_sig(&self.B, &tx_punish.digest(), &msg.tx_punish_sig)
-            .context("Failed to verify punish transaction")?;
+        swap_core::bitcoin::verify_sig_disallow_high_s(
+            &self.B,
+            &tx_punish.digest(),
+            &msg.tx_punish_sig,
+        )
+        .context("Failed to verify punish transaction")?;
 
         // Create the TxEarlyRefund transaction ourself
         let tx_early_refund = swap_core::bitcoin::TxEarlyRefund::new(
@@ -642,7 +650,7 @@ impl State2 {
         );
 
         // Check if the provided signature by Bob is valid for the transaction
-        swap_core::bitcoin::verify_sig(
+        swap_core::bitcoin::verify_sig_disallow_high_s(
             &self.B,
             &tx_early_refund.digest(),
             &msg.tx_early_refund_sig,
@@ -715,8 +723,12 @@ impl State2 {
             .tx_reclaim_sig
             .as_ref()
             .context("Missing tx_reclaim_sig from Bob")?;
-        swap_core::bitcoin::verify_sig(&self.B, &tx_reclaim.digest(), tx_reclaim_sig)
-            .context("Failed to verify reclaim transaction")?;
+        swap_core::bitcoin::verify_sig_disallow_high_s(
+            &self.B,
+            &tx_reclaim.digest(),
+            tx_reclaim_sig,
+        )
+        .context("Failed to verify reclaim transaction")?;
 
         // Create TxWithhold ourself
         let tx_withhold = TxWithhold::new(
@@ -731,8 +743,12 @@ impl State2 {
             .tx_withhold_sig
             .as_ref()
             .context("Missing tx_withhold_sig from Bob")?;
-        swap_core::bitcoin::verify_sig(&self.B, &tx_withhold.digest(), tx_withhold_sig)
-            .context("Failed to verify withhold transaction")?;
+        swap_core::bitcoin::verify_sig_disallow_high_s(
+            &self.B,
+            &tx_withhold.digest(),
+            tx_withhold_sig,
+        )
+        .context("Failed to verify withhold transaction")?;
 
         // Create TxMercy ourself
         let tx_mercy = TxMercy::new(
@@ -746,7 +762,7 @@ impl State2 {
             .tx_mercy_sig
             .as_ref()
             .context("Missing tx_mercy_sig from Bob")?;
-        swap_core::bitcoin::verify_sig(&self.B, &tx_mercy.digest(), tx_mercy_sig)
+        swap_core::bitcoin::verify_sig_disallow_high_s(&self.B, &tx_mercy.digest(), tx_mercy_sig)
             .context("Failed to verify mercy transaction")?;
 
         Ok(State3 {

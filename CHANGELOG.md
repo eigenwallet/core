@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - GUI: The window can now be maximized and put into full screen. We removed the maximum window size of 1200x900.
 - GUI: The whole interface can now be zoomed between 50% and 300%. Use the new "Zoom" setting or hold Ctrl (Cmd on macOS) and press +, - or 0. The zoom is remembered across restarts.
+- Require low-S Bitcoin signatures during swap setup and normalize witness signatures before broadcast.
 
 ## [5.0.6] - 2026-11-29
 

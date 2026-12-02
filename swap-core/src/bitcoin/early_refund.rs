@@ -1,13 +1,12 @@
 #![allow(non_snake_case)]
 
-use crate::bitcoin;
+use crate::bitcoin::{self, build_multisig_satisfier};
+use ::bitcoin::ScriptBuf;
 use ::bitcoin::sighash::SighashCache;
 use ::bitcoin::{EcdsaSighashType, Txid, sighash::SegwitV0Sighash as Sighash};
-use ::bitcoin::{ScriptBuf, secp256k1};
 use anyhow::{Context, Result};
 use bdk_wallet::miniscript::Descriptor;
 use bitcoin::{Address, Amount, Transaction};
-use std::collections::HashMap;
 
 use super::TxLock;
 use bitcoin_wallet::primitives::Watchable;
@@ -71,39 +70,7 @@ impl TxEarlyRefund {
         (A, sig_a): (bitcoin::PublicKey, bitcoin::Signature),
         (B, sig_b): (bitcoin::PublicKey, bitcoin::Signature),
     ) -> Result<Transaction> {
-        let satisfier = {
-            let mut satisfier = HashMap::with_capacity(2);
-
-            let A = ::bitcoin::PublicKey {
-                compressed: true,
-                inner: secp256k1::PublicKey::from_slice(&A.0.to_bytes())?,
-            };
-            let B = ::bitcoin::PublicKey {
-                compressed: true,
-                inner: secp256k1::PublicKey::from_slice(&B.0.to_bytes())?,
-            };
-
-            let sig_a = secp256k1::ecdsa::Signature::from_compact(&sig_a.to_bytes())?;
-            let sig_b = secp256k1::ecdsa::Signature::from_compact(&sig_b.to_bytes())?;
-
-            // The order in which these are inserted doesn't matter
-            satisfier.insert(
-                A,
-                ::bitcoin::ecdsa::Signature {
-                    signature: sig_a,
-                    sighash_type: EcdsaSighashType::All,
-                },
-            );
-            satisfier.insert(
-                B,
-                ::bitcoin::ecdsa::Signature {
-                    signature: sig_b,
-                    sighash_type: EcdsaSighashType::All,
-                },
-            );
-
-            satisfier
-        };
+        let satisfier = build_multisig_satisfier((A, sig_a), (B, sig_b))?;
 
         let mut tx_early_refund = self.inner;
         self.lock_output_descriptor
