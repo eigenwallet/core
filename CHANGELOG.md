@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [5.1.0] - 2026-12-02
+
 - GUI: The window can now be maximized and put into full screen. We removed the maximum window size of 1200x900.
 - GUI: The whole interface can now be zoomed between 50% and 300%. Use the new "Zoom" setting or hold Ctrl (Cmd on macOS) and press +, - or 0. The zoom is remembered across restarts.
 - Require low-S Bitcoin signatures during swap setup and normalize witness signatures before broadcast.
@@ -1153,7 +1155,8 @@ It is possible to migrate critical data from the old db to the sqlite but there 
 - Fixed an issue where Alice would not verify if Bob's Bitcoin lock transaction is semantically correct, i.e. pays the agreed upon amount to an output owned by both of them.
   Fixing this required a **breaking change** on the network layer and hence old versions are not compatible with this version.
 
-[unreleased]: https://github.com/eigenwallet/core/compare/5.0.6...HEAD
+[unreleased]: https://github.com/eigenwallet/core/compare/5.1.0...HEAD
+[5.1.0]: https://github.com/eigenwallet/core/compare/5.0.6...5.1.0
 [5.0.6]: https://github.com/eigenwallet/core/compare/5.0.5...5.0.6
 [5.0.5]: https://github.com/eigenwallet/core/compare/5.0.4...5.0.5
 [5.0.4]: https://github.com/eigenwallet/core/compare/5.0.3...5.0.4
