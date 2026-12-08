@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- ASB: Cache computed quotes for 30 seconds instead of 120 seconds.
+  Set `maker.quote_cache_ttl_secs` to change the duration.
+
 ## [5.1.0] - 2026-12-02
 
 - GUI: The window can now be maximized and put into full screen. We removed the maximum window size of 1200x900.

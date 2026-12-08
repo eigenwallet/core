@@ -424,6 +424,7 @@ pub async fn main() -> Result<()> {
                     .try_into()
                     .context("Invalid maker.btc_redeem_base_fee_multiplier")?,
                 std::time::Duration::from_secs(config.maker.wallet_snapshot_cache_ttl_secs),
+                std::time::Duration::from_secs(config.maker.quote_cache_ttl_secs),
                 tip_config,
                 hermes_funding_policy,
                 config.maker.refund_policy,
