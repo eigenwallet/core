@@ -142,6 +142,8 @@ Metric labels contain fixed outcome names, never peer or job IDs.
 
 `wallet_snapshot_cache_ttl_secs` controls how long wallet state is reused during swap setup. It defaults to `20` seconds. This reduces repeated Bitcoin and Monero health checks, Monero balance calls, and Bitcoin address generation across setup requests.
 
+`quote_cache_ttl_secs` controls how long the ASB reuses a computed quote for all quote requests. It defaults to `30` seconds. Set it to `0` to compute a quote for each request.
+
 In order to be able to trade, the ASB must define a price to be able to agree on the amounts to be swapped with a CLI.
 The `XMR<>BTC` price is the mean of the prices from the enabled price sources.
 Kraken, Bitfinex, HTX and Hyperliquid are enabled by default.

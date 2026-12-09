@@ -515,6 +515,7 @@ async fn start_alice(
         swap_env::config::default_btc_swap_fee_rate_multiplier(),
         swap_core::bitcoin::RedeemFeeMultiplier::default(),
         Duration::from_secs(swap_env::config::default_wallet_snapshot_cache_ttl_secs()),
+        Duration::from_secs(swap_env::config::default_quote_cache_ttl_secs()),
         developer_tip,
         hermes_funding_policy,
         refund_policy,

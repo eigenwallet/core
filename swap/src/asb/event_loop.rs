@@ -1,6 +1,6 @@
 use self::quote::{
-    QUOTE_CACHE_TTL, QuoteCacheKey, bitcoin_health_check_with_retry, make_quote,
-    reserve_proof_with_timeout, unlocked_monero_balance_with_timeout,
+    QuoteCacheKey, bitcoin_health_check_with_retry, make_quote, reserve_proof_with_timeout,
+    unlocked_monero_balance_with_timeout,
 };
 use crate::asb::{Behaviour, OutEvent};
 use crate::monero;
@@ -273,6 +273,7 @@ where
         btc_swap_fee_rate_multiplier: Decimal,
         btc_redeem_base_fee_multiplier: bitcoin::RedeemFeeMultiplier,
         wallet_snapshot_cache_ttl: Duration,
+        quote_cache_ttl: Duration,
         developer_tip: TipConfig,
         hermes_funding_policy: HermesFundingPolicy,
         refund_policy: RefundPolicy,
@@ -285,7 +286,7 @@ where
         let (service_sender, service_requests) = mpsc::unbounded_channel();
         let (lock_input_release_sender, lock_input_releases) = mpsc::unbounded_channel();
 
-        let quote_cache = Cache::builder().time_to_live(QUOTE_CACHE_TTL).build();
+        let quote_cache = Cache::builder().time_to_live(quote_cache_ttl).build();
         let wallet_snapshot_cache = AsyncCache::builder()
             .max_capacity(1)
             .time_to_live(wallet_snapshot_cache_ttl)
@@ -964,7 +965,7 @@ where
             // Quote zero unless both the Bitcoin and Monero backends are reachable.
             // The smallest amount that setup accepts follows the fee rate, so it
             // is calculated again for each new quote. The wallet caches its fee
-            // estimate for as long as the quote cache keeps a quote.
+            // estimate on its own, independent of the quote cache.
             let prepare = async {
                 bitcoin_health_check_with_retry(bitcoin_wallet)
                     .await
@@ -1980,9 +1981,6 @@ mod quote {
         network::quote::{BidQuote, RefundPolicyWire, ReserveProofWithAddress},
         protocol::alice::ReservesMonero,
     };
-
-    /// The time-to-live for quotes in the cache
-    pub const QUOTE_CACHE_TTL: Duration = Duration::from_secs(120);
 
     /// The key for the quote cache
     #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]

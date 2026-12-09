@@ -406,6 +406,7 @@ fn main() {
                     swap_env::config::default_btc_swap_fee_rate_multiplier(),
                 wallet_snapshot_cache_ttl_secs:
                     swap_env::config::default_wallet_snapshot_cache_ttl_secs(),
+                quote_cache_ttl_secs: swap_env::config::default_quote_cache_ttl_secs(),
                 refund_policy: defaults.refund_policy,
                 developer_tip,
             },

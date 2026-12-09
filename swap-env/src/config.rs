@@ -226,6 +226,9 @@ pub struct Maker {
     /// How long wallet state used during swap setup is cached, in seconds.
     #[serde(default = "default_wallet_snapshot_cache_ttl_secs")]
     pub wallet_snapshot_cache_ttl_secs: u64,
+    /// How long a computed quote is reused for quote requests, in seconds.
+    #[serde(default = "default_quote_cache_ttl_secs")]
+    pub quote_cache_ttl_secs: u64,
     /// Percentage (between 0.0 and 1.0) of the swap amount
     /// that will be donated to the devepment fund as part of the Monero lock transaction.
     #[serde(default = "default_developer_tip")]
@@ -326,6 +329,10 @@ pub fn default_btc_swap_fee_rate_multiplier() -> Decimal {
 
 pub fn default_wallet_snapshot_cache_ttl_secs() -> u64 {
     20
+}
+
+pub fn default_quote_cache_ttl_secs() -> u64 {
+    30
 }
 
 /// Require quoted decimals so TOML never rounds through an f64 first.
@@ -561,6 +568,7 @@ pub fn query_user_for_initial_config_with_network(
             btc_swap_fee_rate_multiplier: default_btc_swap_fee_rate_multiplier(),
             btc_redeem_base_fee_multiplier: default_btc_redeem_base_fee_multiplier(),
             wallet_snapshot_cache_ttl_secs: default_wallet_snapshot_cache_ttl_secs(),
+            quote_cache_ttl_secs: default_quote_cache_ttl_secs(),
             developer_tip,
             hermes_funding_amount_piconero: default_hermes_funding_amount_piconero(),
             hermes_enabled: default_hermes_enabled(),
