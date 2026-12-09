@@ -2,6 +2,7 @@ use crate::containers;
 use crate::containers::*;
 use crate::images::PINNED_GIT_REPOSITORY;
 use compose_spec::Compose;
+use libp2p::PeerId;
 use std::{
     fmt::{self, Display},
     path::PathBuf,
@@ -31,6 +32,36 @@ pub const BITCOIN_EXPORTER_METRICS_PORT: u16 = 9332;
 /// `electrs`' default `--monitoring-addr` port.
 pub const ELECTRS_MONITORING_PORT: u16 = 4224;
 
+/// The HAProxy service between `cloudflared` and the ASB when the swap site
+/// is enabled. The tunnel's ingress rule points at `<service>:<port>`.
+pub const WSS_FILTER_SERVICE: &str = "wss-filter";
+pub const WSS_FILTER_PORT: u16 = 8080;
+
+/// Loopback port of the TCP hop inside `wss-filter` that applies the
+/// per-tunnel bandwidth limit to upgraded WebSocket connections.
+const WSS_FILTER_TUNNEL_LIMITER_PORT: u16 = 8081;
+
+/// Denial-of-service limits of `wss-filter`, per `CF-Connecting-IP`.
+const WSS_MAX_CONNECTIONS_PER_IP: u32 = 5;
+const WSS_BAN_THRESHOLD: u32 = 100;
+const WSS_BAN_WINDOW_SECS: u32 = 10;
+const WSS_BAN_DURATION_SECS: u32 = 86_400;
+const WSS_TUNNEL_BANDWIDTH_LIMIT_BYTES_PER_SEC: u32 = 102_400;
+const WSS_TUNNEL_IDLE_TIMEOUT_SECS: u32 = 300;
+
+const HAPROXY_CONFIG_FILE_IN_CONTAINER: &str = "/usr/local/etc/haproxy/haproxy.cfg";
+const SWAP_SITE_PAGE_FILE_IN_CONTAINER: &str = "/usr/local/etc/haproxy/swap-site.html";
+
+/// HAProxy answers `GET /` from one buffer (16 KiB by default), which must
+/// also hold the response headers.
+pub const SWAP_SITE_PAGE_MAX_BYTES: usize = 12 * 1024;
+
+const SWAP_SITE_PAGE_TEMPLATE: &str = include_str!("swap-site.html");
+
+/// Response headers of the swap site page. The page has no script; the
+/// extension's frame is the only subresource that is not inline.
+const SWAP_SITE_CONTENT_SECURITY_POLICY: &str = "default-src 'none'; style-src 'unsafe-inline'; img-src data:; frame-src moz-extension: chrome-extension:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+
 pub struct OrchestratorInput {
     pub ports: OrchestratorPorts,
     pub networks: OrchestratorNetworks<monero_address::Network, bitcoin::Network>,
@@ -58,9 +89,25 @@ pub struct CloudflaredConfig {
     /// Almost always `443` for `wss`.
     pub external_port: u16,
     /// The port the ASB will listen on inside the docker network for the
-    /// WebSocket transport. The tunnel's ingress rule should point at
-    /// `http://asb:<internal_port>`.
+    /// WebSocket transport. Without the swap site, the tunnel's ingress rule
+    /// should point at `http://asb:<internal_port>`.
     pub internal_port: u16,
+    /// When set, `wss-filter` sits between `cloudflared` and the ASB and
+    /// also serves the swap site on the tunnel's hostname.
+    pub swap_site: Option<SwapSiteConfig>,
+}
+
+/// The swap site: one static page at `https://<external_host>/`.
+///
+/// The Eigenwallet browser extension replaces the page's `<eigenwallet-swap>`
+/// tag with its swap form, which dials this ASB over the tunnel. The
+/// extension accepts only `/dns4/<host>/tcp/443/wss/p2p/<peer>` routes, so
+/// the tunnel's external port must be 443.
+#[derive(Clone)]
+pub struct SwapSiteConfig {
+    /// The ASB's libp2p peer ID. The ASB creates its identity on first start,
+    /// so the orchestrator cannot know it when it generates the compose file.
+    pub peer_id: PeerId,
 }
 
 /// Promtail log-shipper configuration.
@@ -117,6 +164,7 @@ pub struct OrchestratorImages<T: IntoImageAttribute> {
     pub cadvisor: T,
     pub prometheus_agent: T,
     pub bitcoin_exporter: T,
+    pub haproxy: T,
 }
 
 pub struct OrchestratorPorts {
@@ -338,7 +386,7 @@ fn build(input: OrchestratorInput) -> String {
         .format("%Y-%m-%d %H:%M:%S UTC")
         .to_string();
 
-    let cloudflared_segment = if let Some(cf) = input.cloudflared.as_ref() {
+    let (cloudflared_segment, configs_segment) = if let Some(cf) = input.cloudflared.as_ref() {
         // We clear the image's ENTRYPOINT below, so `command` must start with
         // the binary name, matching every other service in this compose file.
         let command_cloudflared = command![
@@ -352,7 +400,7 @@ fn build(input: OrchestratorInput) -> String {
             flag!("{}", cf.token),
         ];
 
-        format!(
+        let cloudflared_segment = format!(
             "\
   cloudflared:
     container_name: cloudflared
@@ -366,9 +414,56 @@ fn build(input: OrchestratorInput) -> String {
 ",
             image_cloudflared = input.images.cloudflared.to_image_attribute(),
             port_cloudflared_metrics = CLOUDFLARED_METRICS_PORT,
-        )
+        );
+
+        match cf.swap_site.as_ref() {
+            None => (cloudflared_segment, String::new()),
+            Some(site) => {
+                // HAProxy reads its config and the page from top-level
+                // configs that are inline in this file, so no file on the
+                // host can go missing and stop the WebSocket route.
+                let wss_filter_segment = format!(
+                    "\
+  {WSS_FILTER_SERVICE}:
+    container_name: {WSS_FILTER_SERVICE}
+    {image_haproxy}
+    restart: unless-stopped
+    logging: *default-logging
+    depends_on:
+      - asb
+    expose:
+      - {WSS_FILTER_PORT}
+    configs:
+      - source: haproxy-cfg
+        target: {HAPROXY_CONFIG_FILE_IN_CONTAINER}
+      - source: swap-site-page
+        target: {SWAP_SITE_PAGE_FILE_IN_CONTAINER}\
+",
+                    image_haproxy = input.images.haproxy.to_image_attribute(),
+                );
+
+                let configs_segment = format!(
+                    "\
+configs:
+  haproxy-cfg:
+    content: |
+{haproxy_cfg}  swap-site-page:
+    content: |
+{swap_site_page}",
+                    haproxy_cfg =
+                        yaml_block_content(&build_wss_filter_haproxy_config(cf.internal_port)),
+                    swap_site_page =
+                        yaml_block_content(&build_swap_site_page(cf, site, input.networks.bitcoin)),
+                );
+
+                (
+                    format!("{cloudflared_segment}\n  {wss_filter_segment}"),
+                    configs_segment,
+                )
+            }
+        }
     } else {
-        String::new()
+        (String::new(), String::new())
     };
 
     let (promtail_segment, promtail_volume) = if input.promtail.is_some() {
@@ -659,7 +754,7 @@ volumes:
   {tor_volume}
   {promtail_volume}
   {metrics_volume}
-",
+{configs_segment}",
         log_max_size = DOCKER_LOG_MAX_SIZE,
         log_max_file = DOCKER_LOG_MAX_FILE,
         port_monerod_rpc = input.ports.monerod_rpc,
@@ -837,6 +932,116 @@ remote_write:
     )
 }
 
+/// Builds the `haproxy.cfg` of `wss-filter`.
+///
+/// The public frontend only accepts requests that carry exactly one valid
+/// `CF-Connecting-IP` header and tracks each client IP in a stick table: too
+/// many concurrent connections are refused, and a client above the request
+/// rate is banned. Then it routes:
+/// - a WebSocket upgrade goes to the ASB through a loopback TCP hop that
+///   limits the bandwidth of each tunnel;
+/// - `GET /` and `HEAD /` get the swap site page, answered by HAProxy;
+/// - everything else is answered by HAProxy and never reaches the ASB.
+///
+/// The page rule comes after the stick table rules, so page loads count
+/// towards the per-IP limits.
+pub fn build_wss_filter_haproxy_config(asb_ws_port: u16) -> String {
+    format!(
+        "\
+global
+  log stdout format raw local0
+
+frontend tunnel-limiter
+  bind 127.0.0.1:{WSS_FILTER_TUNNEL_LIMITER_PORT}
+  mode tcp
+  timeout client {WSS_TUNNEL_IDLE_TIMEOUT_SECS}s
+  filter bwlim-in upload default-limit {WSS_TUNNEL_BANDWIDTH_LIMIT_BYTES_PER_SEC} default-period 1s
+  tcp-request content set-bandwidth-limit upload
+  default_backend asb-ws
+  no log
+
+backend asb-ws
+  mode tcp
+  timeout connect 5s
+  timeout server {WSS_TUNNEL_IDLE_TIMEOUT_SECS}s
+  filter bwlim-out download default-limit {WSS_TUNNEL_BANDWIDTH_LIMIT_BYTES_PER_SEC} default-period 1s
+  tcp-response content set-bandwidth-limit download
+  server asb asb:{asb_ws_port} resolvers docker init-addr none
+  no log
+
+defaults
+  log global
+  mode http
+  option httplog
+  option dontlognull
+  option http-server-close
+  timeout connect 5s
+  timeout client 30s
+  timeout client-fin 5s
+  timeout server 30s
+  timeout server-fin 5s
+  timeout http-request 5s
+  timeout tunnel {WSS_TUNNEL_IDLE_TIMEOUT_SECS}s
+
+resolvers docker
+  nameserver docker 127.0.0.11:53
+
+frontend wss
+  bind :{WSS_FILTER_PORT}
+  stick-table type ipv6 size 100k expire {WSS_BAN_DURATION_SECS}s store http_req_rate({WSS_BAN_WINDOW_SECS}s),conn_cur,gpc0
+  acl one_client_ip req.hdr_cnt(cf-connecting-ip) eq 1
+  acl valid_client_ip req.hdr_ip(cf-connecting-ip) -m found
+  http-request deny deny_status 400 unless one_client_ip valid_client_ip
+  http-request track-sc0 req.hdr_ip(cf-connecting-ip)
+  http-request sc-inc-gpc0(0) if {{ sc_http_req_rate(0) gt {WSS_BAN_THRESHOLD} }} {{ sc_get_gpc0(0) eq 0 }}
+  http-request deny deny_status 429 if {{ sc_get_gpc0(0) gt 0 }}
+  http-request deny deny_status 429 if {{ sc_conn_cur(0) gt {WSS_MAX_CONNECTIONS_PER_IP} }}
+  acl websocket req.hdr(upgrade) -i websocket
+  acl site_page path /
+  http-request return status 200 content-type \"text/html; charset=utf-8\" file {SWAP_SITE_PAGE_FILE_IN_CONTAINER} hdr cache-control \"no-cache\" hdr x-content-type-options \"nosniff\" hdr x-frame-options \"DENY\" hdr content-security-policy \"{SWAP_SITE_CONTENT_SECURITY_POLICY}\" hdr referrer-policy \"no-referrer\" if site_page METH_GET !websocket
+  http-request return status 405 hdr allow \"GET, HEAD\" if site_page !websocket
+  http-request deny deny_status 404 unless websocket
+  default_backend tunnel-limiter-entry
+
+backend tunnel-limiter-entry
+  server limiter 127.0.0.1:{WSS_FILTER_TUNNEL_LIMITER_PORT}
+"
+    )
+}
+
+/// Builds the swap site page from its template.
+///
+/// The `<eigenwallet-swap>` tag names this ASB as the maker, with the
+/// tunnel's hostname as its label and its only route.
+pub fn build_swap_site_page(
+    cf: &CloudflaredConfig,
+    site: &SwapSiteConfig,
+    bitcoin_network: bitcoin::Network,
+) -> String {
+    let network = match bitcoin_network {
+        bitcoin::Network::Bitcoin => "mainnet",
+        bitcoin::Network::Testnet => "testnet",
+        other => panic!("The swap site does not support the Bitcoin network {other}"),
+    };
+    let maker = serde_json::json!({
+        "label": cf.external_host,
+        "address": format!("/dns4/{}/tcp/{}/wss/p2p/{}", cf.external_host, cf.external_port, site.peer_id),
+    });
+
+    let page = SWAP_SITE_PAGE_TEMPLATE
+        .replace("%NETWORK%", network)
+        .replace("%MAKER%", &html_escape(&maker.to_string()))
+        .replace("%HOST%", &html_escape(&cf.external_host));
+
+    assert!(
+        page.len() <= SWAP_SITE_PAGE_MAX_BYTES,
+        "The swap site page has {} bytes, but HAProxy serves at most {SWAP_SITE_PAGE_MAX_BYTES}",
+        page.len()
+    );
+
+    page
+}
+
 pub struct Flags(Vec<Flag>);
 
 /// Displays a list of flags into the "Exec form" supported by Docker
@@ -941,6 +1146,29 @@ fn generate_bitcoind_rpcauth(username: &str) -> (String, String) {
     let hash = hex::encode(mac.finalize().into_bytes());
 
     (format!("{username}:{salt}${hash}"), password)
+}
+
+/// Indents `content` as the body of a YAML block scalar under `content: |`.
+///
+/// Compose interpolates `content`, so every `$` is escaped as `$$`.
+fn yaml_block_content(content: &str) -> String {
+    content
+        .replace('$', "$$")
+        .lines()
+        .map(|line| match line {
+            "" => "\n".to_string(),
+            line => format!("      {line}\n"),
+        })
+        .collect()
+}
+
+fn html_escape(value: &str) -> String {
+    value
+        .replace('&', "&amp;")
+        .replace('"', "&quot;")
+        .replace('\'', "&#39;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
 }
 
 fn validate_compose(compose_str: &str) {
