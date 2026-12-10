@@ -400,13 +400,20 @@ fn build(input: OrchestratorInput) -> String {
             flag!("{}", cf.token),
         ];
 
+        // The tunnel's ingress points at `wss-filter` when the swap site is
+        // enabled, and Cloudflare answers 502 until HAProxy listens.
+        let cloudflared_depends_on = match cf.swap_site {
+            Some(_) => format!("\n    depends_on:\n      - {WSS_FILTER_SERVICE}"),
+            None => String::new(),
+        };
+
         let cloudflared_segment = format!(
             "\
   cloudflared:
     container_name: cloudflared
     {image_cloudflared}
     restart: unless-stopped
-    logging: *default-logging
+    logging: *default-logging{cloudflared_depends_on}
     expose:
       - {port_cloudflared_metrics}
     entrypoint: ''

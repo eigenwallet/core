@@ -347,6 +347,8 @@ fn test_swap_site_compose_inlines_haproxy_config_and_page() {
     let tunnel_only = make_input(false, Some(sample_cloudflared_config()), None, None).to_spec();
     assert!(!tunnel_only.contains("wss-filter"));
     assert!(!tunnel_only.contains("configs:"));
+    let tunnel_only: serde_yaml::Value = serde_yaml::from_str(&tunnel_only).expect("valid YAML");
+    assert!(tunnel_only["services"]["cloudflared"]["depends_on"].is_null());
 
     let compose = make_input(
         false,
@@ -356,6 +358,11 @@ fn test_swap_site_compose_inlines_haproxy_config_and_page() {
     )
     .to_spec();
     let parsed: serde_yaml::Value = serde_yaml::from_str(&compose).expect("valid YAML");
+
+    assert_eq!(
+        parsed["services"]["cloudflared"]["depends_on"][0].as_str(),
+        Some("wss-filter")
+    );
 
     let wss_filter = &parsed["services"]["wss-filter"];
     assert_eq!(wss_filter["image"].as_str(), Some(images::HAPROXY_IMAGE));

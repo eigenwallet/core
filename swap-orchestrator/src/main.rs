@@ -36,10 +36,6 @@ const CLOUDFLARE_ENV_VARS: [&str; 4] = [
     "CLOUDFLARE_TUNNEL_INTERNAL_PORT",
 ];
 
-/// Environment variables that together enable the swap site on the
-/// Cloudflare Tunnel's hostname. Either both of them must be set, or none.
-const SWAP_SITE_ENV_VARS: [&str; 2] = ["SWAP_SITE_ENABLED", "SWAP_SITE_PEER_ID"];
-
 /// The swap site's maker label is the tunnel's hostname, and the extension
 /// accepts labels of at most this many characters.
 const SWAP_SITE_MAX_HOST_LEN: usize = 64;
@@ -134,44 +130,16 @@ fn read_cloudflared_config_from_env(
 
 /// Reads the swap site configuration from the environment.
 ///
-/// Returns `None` if none of the variables are set. Panics if the set is
-/// partially populated, if `SWAP_SITE_ENABLED` is not `true`, or if
-/// `SWAP_SITE_PEER_ID` is not a libp2p peer ID.
+/// Returns `None` if `SWAP_SITE_PEER_ID` is not set. Panics if it is not a
+/// libp2p peer ID.
 ///
 /// The peer ID comes from the operator because the ASB creates its identity
 /// in its data volume on first start. `asb-controller` prints it with
 /// `peer-id`.
 fn read_swap_site_config_from_env() -> Option<SwapSiteConfig> {
-    let present: Vec<&str> = SWAP_SITE_ENV_VARS
-        .iter()
-        .copied()
-        .filter(|name| std::env::var(name).is_ok())
-        .collect();
-
-    if present.is_empty() {
+    let Ok(peer_id) = std::env::var("SWAP_SITE_PEER_ID") else {
         return None;
-    }
-
-    if present.len() != SWAP_SITE_ENV_VARS.len() {
-        let missing: Vec<&str> = SWAP_SITE_ENV_VARS
-            .iter()
-            .copied()
-            .filter(|name| std::env::var(name).is_err())
-            .collect();
-        panic!(
-            "The swap site is partially configured. The following variables are set: {:?}, but these are missing: {:?}. Set both or none.",
-            present, missing
-        );
-    }
-
-    let enabled = std::env::var("SWAP_SITE_ENABLED").expect("checked above");
-    if enabled != "true" {
-        panic!(
-            "SWAP_SITE_ENABLED must be `true` to enable the swap site, or unset together with SWAP_SITE_PEER_ID. It is {enabled:?}."
-        );
-    }
-
-    let peer_id = std::env::var("SWAP_SITE_PEER_ID").expect("checked above");
+    };
     let peer_id = PeerId::from_str(&peer_id).unwrap_or_else(|err| {
         panic!("SWAP_SITE_PEER_ID must be the ASB's libp2p peer ID ({err}). It is {peer_id:?}.")
     });
