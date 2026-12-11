@@ -36,8 +36,7 @@ const CLOUDFLARE_ENV_VARS: [&str; 4] = [
     "CLOUDFLARE_TUNNEL_INTERNAL_PORT",
 ];
 
-/// The swap site's maker label is the tunnel's hostname, and the extension
-/// accepts labels of at most this many characters.
+/// The extension shows the hostname as the maker's label and caps its length.
 const SWAP_SITE_MAX_HOST_LEN: usize = 64;
 
 /// Environment variables that together configure the Promtail log shipper.
@@ -55,9 +54,7 @@ const PROMTAIL_ENV_VARS: [&str; 3] = [
 /// all of them are set. Panics if the set is partially populated, because
 /// a half-configured tunnel would silently ship a broken deployment.
 ///
-/// The swap site is served through the tunnel, so it panics as well if
-/// `swap_site` is set without the tunnel, or with a tunnel the extension
-/// cannot dial.
+/// Also panics if `swap_site` is set without a tunnel the extension can dial.
 fn read_cloudflared_config_from_env(
     swap_site: Option<SwapSiteConfig>,
 ) -> Option<CloudflaredConfig> {
@@ -132,10 +129,6 @@ fn read_cloudflared_config_from_env(
 ///
 /// Returns `None` if `SWAP_SITE_PEER_ID` is not set. Panics if it is not a
 /// libp2p peer ID.
-///
-/// The peer ID comes from the operator because the ASB creates its identity
-/// in its data volume on first start. `asb-controller` prints it with
-/// `peer-id`.
 fn read_swap_site_config_from_env() -> Option<SwapSiteConfig> {
     let Ok(peer_id) = std::env::var("SWAP_SITE_PEER_ID") else {
         return None;
@@ -238,7 +231,6 @@ fn main() {
 
     // Cloudflare Tunnel is opt-in via env vars so existing deployments
     // keep working unchanged.
-    // The swap site is opt-in as well and needs the tunnel.
     let swap_site_config = read_swap_site_config_from_env();
     let cloudflared_config = read_cloudflared_config_from_env(swap_site_config);
     // Promtail log shipping is opt-in via env vars; same rationale as the

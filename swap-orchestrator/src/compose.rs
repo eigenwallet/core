@@ -32,16 +32,14 @@ pub const BITCOIN_EXPORTER_METRICS_PORT: u16 = 9332;
 /// `electrs`' default `--monitoring-addr` port.
 pub const ELECTRS_MONITORING_PORT: u16 = 4224;
 
-/// The HAProxy service between `cloudflared` and the ASB when the swap site
-/// is enabled. The tunnel's ingress rule points at `<service>:<port>`.
+/// HAProxy between `cloudflared` and the ASB. It also serves the swap site.
 pub const WSS_FILTER_SERVICE: &str = "wss-filter";
 pub const WSS_FILTER_PORT: u16 = 8080;
 
-/// Loopback port of the TCP hop inside `wss-filter` that applies the
-/// per-tunnel bandwidth limit to upgraded WebSocket connections.
+/// Loopback hop inside `wss-filter` that limits the bandwidth of each tunnel.
 const WSS_FILTER_TUNNEL_LIMITER_PORT: u16 = 8081;
 
-/// Denial-of-service limits of `wss-filter`, per `CF-Connecting-IP`.
+/// Limits of `wss-filter`. It tells clients apart by `CF-Connecting-IP`.
 const WSS_MAX_CONNECTIONS_PER_IP: u32 = 5;
 const WSS_BAN_THRESHOLD: u32 = 100;
 const WSS_BAN_WINDOW_SECS: u32 = 10;
@@ -52,14 +50,11 @@ const WSS_TUNNEL_IDLE_TIMEOUT_SECS: u32 = 300;
 const HAPROXY_CONFIG_FILE_IN_CONTAINER: &str = "/usr/local/etc/haproxy/haproxy.cfg";
 const SWAP_SITE_PAGE_FILE_IN_CONTAINER: &str = "/usr/local/etc/haproxy/swap-site.html";
 
-/// HAProxy answers `GET /` from one buffer (16 KiB by default), which must
-/// also hold the response headers.
+/// HAProxy serves the page from one 16 KiB buffer that also holds the headers.
 pub const SWAP_SITE_PAGE_MAX_BYTES: usize = 12 * 1024;
 
 const SWAP_SITE_PAGE_TEMPLATE: &str = include_str!("swap-site.html");
 
-/// Response headers of the swap site page. The page has no script; the
-/// extension's frame is the only subresource that is not inline.
 const SWAP_SITE_CONTENT_SECURITY_POLICY: &str = "default-src 'none'; style-src 'unsafe-inline'; img-src data:; frame-src moz-extension: chrome-extension:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 
 pub struct OrchestratorInput {
@@ -92,21 +87,15 @@ pub struct CloudflaredConfig {
     /// WebSocket transport. Without the swap site, the tunnel's ingress rule
     /// should point at `http://asb:<internal_port>`.
     pub internal_port: u16,
-    /// When set, `wss-filter` sits between `cloudflared` and the ASB and
-    /// also serves the swap site on the tunnel's hostname.
+    /// Adds `wss-filter`, which serves the swap site on the tunnel's hostname.
     pub swap_site: Option<SwapSiteConfig>,
 }
 
-/// The swap site: one static page at `https://<external_host>/`.
-///
-/// The Eigenwallet browser extension replaces the page's `<eigenwallet-swap>`
-/// tag with its swap form, which dials this ASB over the tunnel. The
-/// extension accepts only `/dns4/<host>/tcp/443/wss/p2p/<peer>` routes, so
-/// the tunnel's external port must be 443.
+/// The swap site: one static page at `https://<external_host>/`, where the
+/// Eigenwallet browser extension shows its swap form for this ASB.
 #[derive(Clone)]
 pub struct SwapSiteConfig {
-    /// The ASB's libp2p peer ID. The ASB creates its identity on first start,
-    /// so the orchestrator cannot know it when it generates the compose file.
+    /// The ASB creates its identity on first start, so the operator passes it in.
     pub peer_id: PeerId,
 }
 
@@ -400,8 +389,6 @@ fn build(input: OrchestratorInput) -> String {
             flag!("{}", cf.token),
         ];
 
-        // The tunnel's ingress points at `wss-filter` when the swap site is
-        // enabled, and Cloudflare answers 502 until HAProxy listens.
         let cloudflared_depends_on = match cf.swap_site {
             Some(_) => format!("\n    depends_on:\n      - {WSS_FILTER_SERVICE}"),
             None => String::new(),
@@ -426,9 +413,8 @@ fn build(input: OrchestratorInput) -> String {
         match cf.swap_site.as_ref() {
             None => (cloudflared_segment, String::new()),
             Some(site) => {
-                // HAProxy reads its config and the page from top-level
-                // configs that are inline in this file, so no file on the
-                // host can go missing and stop the WebSocket route.
+                // The config and the page are inline, so no file on the host
+                // can go missing and stop the WebSocket route.
                 let wss_filter_segment = format!(
                     "\
   {WSS_FILTER_SERVICE}:
@@ -941,17 +927,9 @@ remote_write:
 
 /// Builds the `haproxy.cfg` of `wss-filter`.
 ///
-/// The public frontend only accepts requests that carry exactly one valid
-/// `CF-Connecting-IP` header and tracks each client IP in a stick table: too
-/// many concurrent connections are refused, and a client above the request
-/// rate is banned. Then it routes:
-/// - a WebSocket upgrade goes to the ASB through a loopback TCP hop that
-///   limits the bandwidth of each tunnel;
-/// - `GET /` and `HEAD /` get the swap site page, answered by HAProxy;
-/// - everything else is answered by HAProxy and never reaches the ASB.
-///
-/// The page rule comes after the stick table rules, so page loads count
-/// towards the per-IP limits.
+/// WebSocket upgrades go to the ASB, `GET /` gets the swap site page, and
+/// HAProxy answers everything else itself. The page rule comes after the
+/// per-IP rules, so page loads count towards the limits.
 pub fn build_wss_filter_haproxy_config(asb_ws_port: u16) -> String {
     format!(
         "\
@@ -1016,10 +994,7 @@ backend tunnel-limiter-entry
     )
 }
 
-/// Builds the swap site page from its template.
-///
-/// The `<eigenwallet-swap>` tag names this ASB as the maker, with the
-/// tunnel's hostname as its label and its only route.
+/// Builds the swap site page, with this ASB as the maker in its swap tag.
 pub fn build_swap_site_page(
     cf: &CloudflaredConfig,
     site: &SwapSiteConfig,
@@ -1155,9 +1130,8 @@ fn generate_bitcoind_rpcauth(username: &str) -> (String, String) {
     (format!("{username}:{salt}${hash}"), password)
 }
 
-/// Indents `content` as the body of a YAML block scalar under `content: |`.
-///
-/// Compose interpolates `content`, so every `$` is escaped as `$$`.
+/// Indents `content` as the body of a YAML block scalar.
+/// Compose interpolates it, so every `$` becomes `$$`.
 fn yaml_block_content(content: &str) -> String {
     content
         .replace('$', "$$")
