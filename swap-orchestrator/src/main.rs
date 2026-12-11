@@ -10,10 +10,11 @@ use crate::compose::{
     ASB_DATA_DIR, CloudflaredConfig, DOCKER_COMPOSE_FILE, IntoSpec, MetricsConfig,
     OrchestratorDirectories, OrchestratorImage, OrchestratorImages, OrchestratorInput,
     OrchestratorNetworks, PROMETHEUS_CONFIG_FILE, PROMTAIL_CONFIG_FILE, PromtailConfig,
-    build_prometheus_agent_yml, build_promtail_yml,
+    SwapSiteConfig, WSS_FILTER_PORT, WSS_FILTER_SERVICE, build_prometheus_agent_yml,
+    build_promtail_yml,
 };
-use libp2p::Multiaddr;
 use libp2p::multiaddr::Protocol;
+use libp2p::{Multiaddr, PeerId};
 use std::path::PathBuf;
 use std::str::FromStr;
 use swap_env::config::{
@@ -35,6 +36,9 @@ const CLOUDFLARE_ENV_VARS: [&str; 4] = [
     "CLOUDFLARE_TUNNEL_INTERNAL_PORT",
 ];
 
+/// The extension shows the hostname as the maker's label and caps its length.
+const SWAP_SITE_MAX_HOST_LEN: usize = 64;
+
 /// Environment variables that together configure the Promtail log shipper.
 /// Either all of them must be set, or none — a partial set is a hard error
 /// so half-configured log shipping cannot ship silently.
@@ -49,7 +53,11 @@ const PROMTAIL_ENV_VARS: [&str; 3] = [
 /// Returns `None` if none of the variables are set. Returns `Some(..)` if
 /// all of them are set. Panics if the set is partially populated, because
 /// a half-configured tunnel would silently ship a broken deployment.
-fn read_cloudflared_config_from_env() -> Option<CloudflaredConfig> {
+///
+/// Also panics if `swap_site` is set without a tunnel the extension can dial.
+fn read_cloudflared_config_from_env(
+    swap_site: Option<SwapSiteConfig>,
+) -> Option<CloudflaredConfig> {
     let present: Vec<&str> = CLOUDFLARE_ENV_VARS
         .iter()
         .copied()
@@ -57,6 +65,11 @@ fn read_cloudflared_config_from_env() -> Option<CloudflaredConfig> {
         .collect();
 
     if present.is_empty() {
+        if swap_site.is_some() {
+            panic!(
+                "The swap site is served through the Cloudflare Tunnel, but the tunnel is not configured. Set the CLOUDFLARE_TUNNEL_* variables as well."
+            );
+        }
         return None;
     }
 
@@ -83,12 +96,48 @@ fn read_cloudflared_config_from_env() -> Option<CloudflaredConfig> {
         .parse()
         .expect("CLOUDFLARE_TUNNEL_INTERNAL_PORT must be a valid u16");
 
+    if swap_site.is_some() {
+        if external_port != 443 {
+            panic!(
+                "The swap site needs CLOUDFLARE_TUNNEL_EXTERNAL_PORT=443, because the extension dials only /dns4/<host>/tcp/443/wss routes. It is {external_port}."
+            );
+        }
+
+        let is_dns_name = external_host.contains('.')
+            && !external_host.starts_with(['.', '-'])
+            && !external_host.ends_with(['.', '-'])
+            && external_host
+                .chars()
+                .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '.' || c == '-');
+        if !is_dns_name || external_host.len() > SWAP_SITE_MAX_HOST_LEN {
+            panic!(
+                "The swap site needs CLOUDFLARE_TUNNEL_EXTERNAL_HOST to be a lowercase DNS name with a dot and at most {SWAP_SITE_MAX_HOST_LEN} characters, because the extension dials it and shows it as the maker's label. It is {external_host:?}."
+            );
+        }
+    }
+
     Some(CloudflaredConfig {
         token,
         external_host,
         external_port,
         internal_port,
+        swap_site,
     })
+}
+
+/// Reads the swap site configuration from the environment.
+///
+/// Returns `None` if `SWAP_SITE_PEER_ID` is not set. Panics if it is not a
+/// libp2p peer ID.
+fn read_swap_site_config_from_env() -> Option<SwapSiteConfig> {
+    let Ok(peer_id) = std::env::var("SWAP_SITE_PEER_ID") else {
+        return None;
+    };
+    let peer_id = PeerId::from_str(&peer_id).unwrap_or_else(|err| {
+        panic!("SWAP_SITE_PEER_ID must be the ASB's libp2p peer ID ({err}). It is {peer_id:?}.")
+    });
+
+    Some(SwapSiteConfig { peer_id })
 }
 
 /// Reads the Promtail log-shipper configuration from the environment.
@@ -182,7 +231,8 @@ fn main() {
 
     // Cloudflare Tunnel is opt-in via env vars so existing deployments
     // keep working unchanged.
-    let cloudflared_config = read_cloudflared_config_from_env();
+    let swap_site_config = read_swap_site_config_from_env();
+    let cloudflared_config = read_cloudflared_config_from_env(swap_site_config);
     // Promtail log shipping is opt-in via env vars; same rationale as the
     // Cloudflare integration above.
     let promtail_config = read_promtail_config_from_env();
@@ -243,6 +293,7 @@ fn main() {
             bitcoin_exporter: OrchestratorImage::Registry(
                 images::BITCOIN_PROMETHEUS_EXPORTER_IMAGE.to_string(),
             ),
+            haproxy: OrchestratorImage::Registry(images::HAPROXY_IMAGE.to_string()),
         },
         directories: OrchestratorDirectories {
             asb_data_dir: PathBuf::from(ASB_DATA_DIR),
@@ -591,10 +642,15 @@ fn print_cloudflared_instructions(cf: &CloudflaredConfig) {
     println!("  3. Under 'Public Hostnames', add (or verify) a hostname with:");
     println!("       - Subdomain / domain: {}", cf.external_host);
     println!("       - Service type: HTTP");
-    println!(
-        "       - URL: asb:{} (the asb container on the docker network)",
-        cf.internal_port
-    );
+    match cf.swap_site {
+        Some(_) => println!(
+            "       - URL: {WSS_FILTER_SERVICE}:{WSS_FILTER_PORT} (the {WSS_FILTER_SERVICE} container, which serves the swap site and forwards WebSockets to the asb)"
+        ),
+        None => println!(
+            "       - URL: asb:{} (the asb container on the docker network)",
+            cf.internal_port
+        ),
+    }
     println!(
         "  4. Peers will reach this ASB at /dns4/{}/tcp/{}/wss",
         cf.external_host, cf.external_port
@@ -602,6 +658,13 @@ fn print_cloudflared_instructions(cf: &CloudflaredConfig) {
     println!(
         "  5. Do NOT put a Cloudflare Access policy in front of this hostname — libp2p clients cannot authenticate with it."
     );
+
+    if cf.swap_site.is_some() {
+        println!("  6. The swap site is at https://{}/", cf.external_host);
+        println!(
+            "     Visitors enable it in the Eigenwallet extension's settings, unless it is on the extension's built-in list."
+        );
+    }
 }
 
 /// Prints the operator-facing summary for the Promtail log shipper so they

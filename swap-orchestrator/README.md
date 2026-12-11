@@ -121,6 +121,35 @@ Additional shell commands:
 asb>
 ```
 
+### Cloudflare Tunnel
+
+To make the `asb` reachable over WebSockets through a [Cloudflare Tunnel](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/), set these four variables before running the orchestrator. Set all of them or none:
+
+- `CLOUDFLARE_TUNNEL_TOKEN`: the tunnel's run token from the Cloudflare Zero Trust dashboard.
+- `CLOUDFLARE_TUNNEL_EXTERNAL_HOST`: the public hostname of the tunnel, such as `asb.example.com`.
+- `CLOUDFLARE_TUNNEL_EXTERNAL_PORT`: the port peers dial on that hostname, usually `443`.
+- `CLOUDFLARE_TUNNEL_INTERNAL_PORT`: the port the `asb` listens on for WebSockets inside the Docker network. It must differ from the other ports of the `asb`.
+
+This adds a `cloudflared` service to the generated `docker-compose.yml`, and the `asb` advertises `/dns4/<host>/tcp/<port>/wss` to peers. The orchestrator then prints the public hostname to add to the tunnel in the dashboard.
+
+### Swap site
+
+The swap site is a page at `https://<CLOUDFLARE_TUNNEL_EXTERNAL_HOST>/` that lets visitors swap with your `asb` through the Eigenwallet browser extension. To enable it, set `SWAP_SITE_PEER_ID` to the peer ID of your `asb`, in addition to the `CLOUDFLARE_TUNNEL_*` variables. It needs `CLOUDFLARE_TUNNEL_EXTERNAL_PORT=443` and a lowercase hostname of at most 64 characters.
+
+The `asb` creates its peer ID on first start, so the setup takes two passes:
+
+1. Run the orchestrator without `SWAP_SITE_PEER_ID` and start the environment with `docker compose up -d`.
+2. Read the peer ID with the `peer-id` command of `asb-controller`:
+
+   ```bash
+   docker compose attach asb-controller
+   asb> peer-id
+   ```
+
+3. Set `SWAP_SITE_PEER_ID` to that peer ID, run the orchestrator again, and run `docker compose up -d` again.
+
+This adds a `wss-filter` service (HAProxy) to the generated `docker-compose.yml`. It serves the page and forwards WebSocket connections to the `asb`. With the swap site enabled, the tunnel's public hostname must point at `wss-filter` instead of the `asb`; the orchestrator prints the exact URL.
+
 ## Architecture
 
 The `orchestrator` generates a `docker-compose.yml` file that includes the following containers:

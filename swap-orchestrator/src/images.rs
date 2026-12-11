@@ -35,6 +35,10 @@ pub static ASB_TRACING_LOGGER_IMAGE: &str =
 /// cloudflared 2026.3.0 (https://hub.docker.com/r/cloudflare/cloudflared)
 pub static CLOUDFLARED_IMAGE: &str = "cloudflare/cloudflared@sha256:6b599ca3e974349ead3286d178da61d291961182ec3fe9c505e1dd02c8ac31b0";
 
+/// haproxy 3.2.21-alpine (https://hub.docker.com/_/haproxy)
+pub static HAPROXY_IMAGE: &str =
+    "haproxy@sha256:66e25cc9a8332635f4e897f7f4b1e5622c25f09f0ee23cddc6ce9bdb3a24772a";
+
 /// promtail 3.4.1 (https://hub.docker.com/r/grafana/promtail)
 pub static PROMTAIL_IMAGE: &str =
     "grafana/promtail@sha256:8b2aa61745bc4a9343cc47bd391fb935a80e7da0793c7566d5985c75858ba3f8";
