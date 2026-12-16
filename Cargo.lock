@@ -11008,6 +11008,7 @@ dependencies = [
  "libp2p",
  "monero-address",
  "rand 0.8.5",
+ "serde_json",
  "serde_yaml",
  "sha2",
  "swap-env",

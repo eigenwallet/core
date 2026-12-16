@@ -3,7 +3,8 @@
 use swap_orchestrator::compose::{
     CloudflaredConfig, IntoSpec, MetricsConfig, OrchestratorDirectories, OrchestratorImage,
     OrchestratorImages, OrchestratorInput, OrchestratorNetworks, OrchestratorPorts, PromtailConfig,
-    build_prometheus_agent_yml, build_promtail_yml,
+    SWAP_SITE_PAGE_MAX_BYTES, SwapSiteConfig, build_prometheus_agent_yml, build_promtail_yml,
+    build_swap_site_page,
 };
 use swap_orchestrator::images;
 
@@ -55,6 +56,7 @@ fn make_input(
             bitcoin_exporter: OrchestratorImage::Registry(
                 images::BITCOIN_PROMETHEUS_EXPORTER_IMAGE.to_string(),
             ),
+            haproxy: OrchestratorImage::Registry(images::HAPROXY_IMAGE.to_string()),
         },
         directories: OrchestratorDirectories {
             asb_data_dir: std::path::PathBuf::from(swap_orchestrator::compose::ASB_DATA_DIR),
@@ -72,6 +74,19 @@ fn sample_cloudflared_config() -> CloudflaredConfig {
         external_host: "atomic.exolix.com".to_string(),
         external_port: 443,
         internal_port: 8080,
+        swap_site: None,
+    }
+}
+
+fn sample_swap_site_cloudflared_config() -> CloudflaredConfig {
+    CloudflaredConfig {
+        swap_site: Some(SwapSiteConfig {
+            peer_id: "12D3KooWRV7oDNZDoKL7FGfaZ1dGUPd33yiqXmEELbM1sFCC9eDr"
+                .parse()
+                .expect("peer ID to be valid"),
+        }),
+        external_host: "swap.example.com".to_string(),
+        ..sample_cloudflared_config()
     }
 }
 
@@ -324,4 +339,65 @@ fn test_asb_publishes_libp2p_port() {
     assert!(spec.contains("- '0.0.0.0:9839:9839'"));
     assert!(spec.contains("http://asb:9944"));
     assert!(spec.contains("net.ipv4.tcp_tw_reuse=1"));
+}
+
+#[test]
+fn test_swap_site_compose_inlines_haproxy_config_and_page() {
+    // Without the site, cloudflared forwards to the asb directly.
+    let tunnel_only = make_input(false, Some(sample_cloudflared_config()), None, None).to_spec();
+    assert!(!tunnel_only.contains("wss-filter"));
+    assert!(!tunnel_only.contains("configs:"));
+    let tunnel_only: serde_yaml::Value = serde_yaml::from_str(&tunnel_only).expect("valid YAML");
+    assert!(tunnel_only["services"]["cloudflared"]["depends_on"].is_null());
+
+    let compose = make_input(
+        false,
+        Some(sample_swap_site_cloudflared_config()),
+        None,
+        None,
+    )
+    .to_spec();
+    let parsed: serde_yaml::Value = serde_yaml::from_str(&compose).expect("valid YAML");
+
+    assert_eq!(
+        parsed["services"]["cloudflared"]["depends_on"][0].as_str(),
+        Some("wss-filter")
+    );
+
+    let wss_filter = &parsed["services"]["wss-filter"];
+    assert_eq!(wss_filter["image"].as_str(), Some(images::HAPROXY_IMAGE));
+    assert_eq!(
+        wss_filter["configs"][0]["target"].as_str(),
+        Some("/usr/local/etc/haproxy/haproxy.cfg")
+    );
+
+    let haproxy_cfg = parsed["configs"]["haproxy-cfg"]["content"]
+        .as_str()
+        .expect("haproxy.cfg to be inline");
+    assert!(haproxy_cfg.contains("server asb asb:8080 resolvers docker init-addr none"));
+
+    // Page loads count towards the per-IP limits.
+    let track = haproxy_cfg.find("track-sc0").expect("per-IP tracking");
+    let page = haproxy_cfg.find("swap-site.html").expect("page rule");
+    assert!(track < page);
+
+    let page = parsed["configs"]["swap-site-page"]["content"]
+        .as_str()
+        .expect("page to be inline");
+    assert!(page.contains(r#"network="testnet""#));
+    assert!(page.contains("/dns4/swap.example.com/tcp/443/wss/p2p/12D3KooWRV7oDNZDoKL7FGfaZ1dGUPd33yiqXmEELbM1sFCC9eDr"));
+    assert!(!page.contains("<script"));
+}
+
+#[test]
+fn test_swap_site_page_fits_one_haproxy_buffer() {
+    let cf = sample_swap_site_cloudflared_config();
+    let site = cf.swap_site.clone().expect("swap site to be set");
+    let page = build_swap_site_page(&cf, &site, bitcoin::Network::Bitcoin);
+
+    assert!(page.len() <= SWAP_SITE_PAGE_MAX_BYTES);
+    assert!(page.contains(r#"network="mainnet""#));
+    assert!(
+        page.contains("maker='{&quot;address&quot;:&quot;/dns4/swap.example.com/tcp/443/wss/p2p/")
+    );
 }
