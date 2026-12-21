@@ -1,6 +1,7 @@
 use super::event_loop::EventLoopService;
 use crate::network::quote::BidQuote;
 use anyhow::{Context, Result};
+use futures::FutureExt;
 use http_body_util::Full;
 use hyper::body::{Bytes, Incoming};
 use hyper::header::{ACCESS_CONTROL_ALLOW_ORIGIN, ALLOW, CACHE_CONTROL, CONTENT_TYPE};
@@ -11,21 +12,39 @@ use hyper_util::rt::{TokioIo, TokioTimer};
 use libp2p::PeerId;
 use serde::Serialize;
 use std::convert::Infallible;
+use std::sync::Arc;
 use std::time::Duration;
 use swap_p2p::futures_util::BoundedKeyedFutures;
 use tokio::net::{TcpListener, TcpStream};
-use tokio::sync::{mpsc, oneshot};
+use tokio::sync::{Notify, watch};
 use tokio::time::{Instant, sleep_until, timeout};
 use tokio_util::task::AbortOnDropHandle;
 
 const MAX_CONNECTIONS: usize = 128;
 const MAX_CONNECTIONS_PER_IP: usize = 32;
-const MAX_PENDING_REQUESTS: usize = 64;
 const HEADER_TIMEOUT: Duration = Duration::from_secs(5);
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(10);
 const CONNECTION_TIMEOUT: Duration = Duration::from_secs(20);
 
-type Reply = oneshot::Sender<Response<Full<Bytes>>>;
+struct QuoteRequests {
+    pending: Notify,
+    replies: watch::Sender<Option<Response<Full<Bytes>>>>,
+}
+
+impl QuoteRequests {
+    fn new() -> Self {
+        Self {
+            pending: Notify::new(),
+            replies: watch::channel(None).0,
+        }
+    }
+
+    fn subscribe(&self) -> watch::Receiver<Option<Response<Full<Bytes>>>> {
+        let reply = self.replies.subscribe();
+        self.pending.notify_one();
+        reply
+    }
+}
 
 #[derive(Serialize)]
 struct QuoteResponse<'a> {
@@ -49,8 +68,8 @@ pub async fn start(
 }
 
 async fn serve(listener: TcpListener, peer_id: PeerId, service: EventLoopService) {
-    let (requests, receiver) = mpsc::channel(MAX_PENDING_REQUESTS);
-    let replies = serve_quotes(receiver, peer_id, service);
+    let requests = Arc::new(QuoteRequests::new());
+    let replies = serve_quotes(requests.clone(), peer_id, service);
     tokio::pin!(replies);
     let mut connections = BoundedKeyedFutures::new(MAX_CONNECTIONS_PER_IP, CONNECTION_TIMEOUT);
     let mut active = 0;
@@ -87,7 +106,7 @@ async fn serve(listener: TcpListener, peer_id: PeerId, service: EventLoopService
     }
 }
 
-async fn serve_connection(stream: TcpStream, requests: mpsc::Sender<Reply>) {
+async fn serve_connection(stream: TcpStream, requests: Arc<QuoteRequests>) {
     let handler = service_fn(move |request| handle_request(request, requests.clone()));
     if let Err(error) = http1::Builder::new()
         .timer(TokioTimer::new())
@@ -103,7 +122,7 @@ async fn serve_connection(stream: TcpStream, requests: mpsc::Sender<Reply>) {
 
 async fn handle_request(
     request: Request<Incoming>,
-    requests: mpsc::Sender<Reply>,
+    requests: Arc<QuoteRequests>,
 ) -> Result<Response<Full<Bytes>>, Infallible> {
     if request.uri().path() != "/quote" || request.uri().query().is_some() {
         return Ok(response(StatusCode::NOT_FOUND, Bytes::new()));
@@ -112,9 +131,9 @@ async fn handle_request(
         return Ok(response(StatusCode::METHOD_NOT_ALLOWED, Bytes::new()));
     }
 
-    let (reply, result) = oneshot::channel();
-    if requests.try_send(reply).is_ok()
-        && let Ok(Ok(response)) = timeout(REQUEST_TIMEOUT, result).await
+    let mut reply = requests.subscribe();
+    if let Ok(Ok(())) = timeout(REQUEST_TIMEOUT, reply.changed()).await
+        && let Some(response) = reply.borrow().clone()
     {
         return Ok(response);
     }
@@ -122,20 +141,16 @@ async fn handle_request(
 }
 
 // Keep one request in the event loop even if all HTTP clients disconnect.
-async fn serve_quotes(
-    mut requests: mpsc::Receiver<Reply>,
-    peer_id: PeerId,
-    service: EventLoopService,
-) {
-    while let Some(first) = requests.recv().await {
-        if first.is_closed() {
+async fn serve_quotes(requests: Arc<QuoteRequests>, peer_id: PeerId, service: EventLoopService) {
+    loop {
+        requests.pending.notified().await;
+        if requests.replies.receiver_count() == 0 {
             continue;
         }
         let response = current_quote(peer_id, &service).await;
-        let _ = first.send(response.clone());
-        while let Ok(reply) = requests.try_recv() {
-            let _ = reply.send(response.clone());
-        }
+        // Subscribers that arrived during the lookup share this reply.
+        let _ = requests.pending.notified().now_or_never();
+        let _ = requests.replies.send(Some(response));
     }
 }
 
@@ -200,8 +215,8 @@ mod tests {
     use crate::asb::event_loop::EventLoopRequest;
     use crate::network::quote::ReserveProofWithAddress;
     use monero_address::MoneroAddress;
-    use std::sync::Arc;
     use swap_core::bitcoin::Amount;
+    use tokio::sync::mpsc;
 
     const TEST_TIMEOUT: Duration = Duration::from_secs(5);
 
@@ -301,17 +316,13 @@ mod tests {
     #[tokio::test]
     async fn disconnected_clients_do_not_queue_more_work_in_the_event_loop() {
         let (sender, mut requests) = mpsc::unbounded_channel();
-        let (http, receiver) = mpsc::channel(1);
+        let http = Arc::new(QuoteRequests::new());
         let _worker = AbortOnDropHandle::new(tokio::spawn(serve_quotes(
-            receiver,
+            http.clone(),
             PeerId::random(),
             EventLoopService::new(sender),
         )));
-        let (closed, client) = oneshot::channel();
-        drop(client);
-        http.send(closed).await.unwrap();
-        let (reply, first) = oneshot::channel();
-        http.send(reply).await.unwrap();
+        let first = http.subscribe();
         let EventLoopRequest::GetCurrentQuote { respond_to } =
             timeout(TEST_TIMEOUT, requests.recv())
                 .await
@@ -320,20 +331,18 @@ mod tests {
         else {
             panic!("expected a quote request")
         };
-        assert_eq!(http.capacity(), 1);
         drop(first);
-        let (reply, second) = oneshot::channel();
-        http.send(reply).await.unwrap();
-        assert!(http.try_send(oneshot::channel().0).is_err());
+        for _ in 0..MAX_CONNECTIONS {
+            drop(http.subscribe());
+        }
+        let mut second = http.subscribe();
+        assert_eq!(http.replies.receiver_count(), 1);
         respond_to.send(Ok(Arc::new(BidQuote::ZERO))).unwrap();
-        assert_eq!(
-            timeout(TEST_TIMEOUT, second)
-                .await
-                .unwrap()
-                .unwrap()
-                .status(),
-            StatusCode::OK
-        );
+        timeout(TEST_TIMEOUT, second.changed())
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(second.borrow().as_ref().unwrap().status(), StatusCode::OK);
         assert!(requests.is_empty());
     }
 }
