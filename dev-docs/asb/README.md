@@ -151,6 +151,8 @@ Set `price_ticker_source_kraken_enabled`, `price_ticker_source_bitfinex_enabled`
 Upon startup the ASB connects to each enabled source and listens for price updates.
 You can plug in a different price ticker websocket using the `price_ticker_ws_url_kraken` and `price_ticker_ws_url_bitfinex` configuration options.
 You will have to make sure that the format returned is the same as the format used by Kraken and Bitfinex.
+Kraken WebSocket v1 must supply both XMR/USD and XBT/USD tickers.
+The maker divides the XMR ask by the BTC bid and checks the age of the older price against `price_ticker_validity_duration_secs`.
 
 Currently, we use a spot-price model, i.e. the ASB dictates the price to the CLI.
 A CLI can connect to the ASB at any time and request a quote for buying XMR.
