@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [5.3.0] - 2026-12-21
+
 - ASB: Derive Kraken quotes from XMR/USD and BTC/USD, reconnect silent Kraken feeds,
   and reset retry delays after a successful price update.
 - ASB operators can serve the current quote and peer ID over HTTP at `GET /quote`.
@@ -1164,7 +1166,8 @@ It is possible to migrate critical data from the old db to the sqlite but there 
 - Fixed an issue where Alice would not verify if Bob's Bitcoin lock transaction is semantically correct, i.e. pays the agreed upon amount to an output owned by both of them.
   Fixing this required a **breaking change** on the network layer and hence old versions are not compatible with this version.
 
-[unreleased]: https://github.com/eigenwallet/core/compare/5.2.0...HEAD
+[unreleased]: https://github.com/eigenwallet/core/compare/5.3.0...HEAD
+[5.3.0]: https://github.com/eigenwallet/core/compare/5.2.0...5.3.0
 [5.2.0]: https://github.com/eigenwallet/core/compare/5.1.0...5.2.0
 [5.1.0]: https://github.com/eigenwallet/core/compare/5.0.6...5.1.0
 [5.0.6]: https://github.com/eigenwallet/core/compare/5.0.5...5.0.6
