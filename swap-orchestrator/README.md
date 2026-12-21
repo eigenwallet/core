@@ -150,6 +150,10 @@ The `asb` creates its peer ID on first start, so the setup takes two passes:
 
 This adds a `wss-filter` service (HAProxy) to the generated `docker-compose.yml`. It serves the page and forwards WebSocket connections to the `asb`. With the swap site enabled, the tunnel's public hostname must point at `wss-filter` instead of the `asb`; the orchestrator prints the exact URL.
 
+The swap site also serves the ASB's peer ID and current quote as JSON at `GET /quote`.
+This public response can include a reserve proof with the maker's Monero address.
+For a standalone ASB, run `asb start --quote-http-bind-host 127.0.0.1 --quote-http-bind-port 9946`.
+
 ## Architecture
 
 The `orchestrator` generates a `docker-compose.yml` file that includes the following containers:

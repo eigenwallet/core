@@ -143,6 +143,11 @@ jobs:
       - name: Run Monero construction throttle tests
         run: cargo test --manifest-path monero-wallet/Cargo.toml --test construction_throttle
 
+      - name: Check HTTP quote options and swap site routing
+        run: |
+          cargo test --package swap-asb --bin asb quote_http
+          cargo test --package swap-orchestrator --test spec test_swap_site_compose
+
       - name: Run maker fee config tests
         run: cargo test --package swap-env --test maker_fee_config
 
