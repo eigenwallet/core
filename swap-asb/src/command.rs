@@ -31,9 +31,20 @@ where
             rpc_bind_host,
             rpc_bind_port,
             rpc_auth_file,
+            quote_http_bind_host,
+            quote_http_bind_port,
         } => {
-            // Validate RPC bind arguments early
             validate_rpc_bind_args(&rpc_bind_host, &rpc_bind_port)?;
+            let quote_http_bind = match (quote_http_bind_host, quote_http_bind_port) {
+                (Some(host), Some(port)) => {
+                    (host.as_str(), port)
+                        .to_socket_addrs()
+                        .context("Invalid quote HTTP address")?;
+                    Some((host, port))
+                }
+                (None, None) => None,
+                _ => bail!("Use --quote-http-bind-host and --quote-http-bind-port together"),
+            };
 
             Arguments {
                 testnet,
@@ -46,6 +57,7 @@ where
                     rpc_bind_host,
                     rpc_bind_port,
                     rpc_auth_file,
+                    quote_http_bind,
                 },
             }
         }
@@ -229,6 +241,7 @@ pub enum Command {
         rpc_bind_host: Option<String>,
         rpc_bind_port: Option<u16>,
         rpc_auth_file: Option<PathBuf>,
+        quote_http_bind: Option<(String, u16)>,
     },
     History {
         only_unfinished: bool,
@@ -327,6 +340,16 @@ pub enum RawCommand {
             help = "Path to the RPC auth verifier file. Required when the JSON-RPC server is enabled."
         )]
         rpc_auth_file: Option<PathBuf>,
+        #[structopt(
+            long,
+            help = "Host for the public GET /quote endpoint. Requires --quote-http-bind-port."
+        )]
+        quote_http_bind_host: Option<String>,
+        #[structopt(
+            long,
+            help = "Port for the public GET /quote endpoint. Requires --quote-http-bind-host."
+        )]
+        quote_http_bind_port: Option<u16>,
     },
     #[structopt(about = "Prints all logging messages issued in the past.")]
     Logs {
@@ -503,6 +526,7 @@ mod tests {
                 rpc_bind_host: None,
                 rpc_bind_port: None,
                 rpc_auth_file: None,
+                quote_http_bind: None,
             },
         };
         let args = parse_args(raw_ars).unwrap();
@@ -717,6 +741,7 @@ mod tests {
                 rpc_bind_host: None,
                 rpc_bind_port: None,
                 rpc_auth_file: None,
+                quote_http_bind: None,
             },
         };
         let args = parse_args(raw_ars).unwrap();
@@ -959,6 +984,7 @@ mod tests {
                 rpc_bind_host: None,
                 rpc_bind_port: None,
                 rpc_auth_file: None,
+                quote_http_bind: None,
             },
         };
         let args = parse_args(raw_ars).unwrap();
@@ -994,6 +1020,19 @@ mod tests {
             error_message,
             "Bitcoin address network mismatch, expected `Testnet`"
         );
+    }
+
+    #[test]
+    fn quote_http_requires_both_bind_flags_and_no_rpc() {
+        let host = "--quote-http-bind-host=127.0.0.1";
+        let port = "--quote-http-bind-port=9946";
+        for flag in [host, port] {
+            assert!(parse_args([BINARY_NAME, "start", flag]).is_err());
+        }
+        let args = parse_args([BINARY_NAME, "start", host, port]).unwrap();
+        assert!(matches!(args.cmd, Command::Start {
+            quote_http_bind: Some((host, 9946)), ..
+        } if host == "127.0.0.1"));
     }
 
     #[test]

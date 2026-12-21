@@ -7,11 +7,11 @@ mod prompt;
 use swap_orchestrator as _;
 
 use crate::compose::{
-    ASB_DATA_DIR, CloudflaredConfig, DOCKER_COMPOSE_FILE, IntoSpec, MetricsConfig,
-    OrchestratorDirectories, OrchestratorImage, OrchestratorImages, OrchestratorInput,
-    OrchestratorNetworks, PROMETHEUS_CONFIG_FILE, PROMTAIL_CONFIG_FILE, PromtailConfig,
-    SwapSiteConfig, WSS_FILTER_PORT, WSS_FILTER_SERVICE, build_prometheus_agent_yml,
-    build_promtail_yml,
+    ASB_DATA_DIR, ASB_QUOTE_HTTP_PORT, CloudflaredConfig, DOCKER_COMPOSE_FILE, IntoSpec,
+    MetricsConfig, OrchestratorDirectories, OrchestratorImage, OrchestratorImages,
+    OrchestratorInput, OrchestratorNetworks, PROMETHEUS_CONFIG_FILE, PROMTAIL_CONFIG_FILE,
+    PromtailConfig, SwapSiteConfig, WSS_FILTER_PORT, WSS_FILTER_SERVICE,
+    build_prometheus_agent_yml, build_promtail_yml,
 };
 use libp2p::multiaddr::Protocol;
 use libp2p::{Multiaddr, PeerId};
@@ -587,6 +587,16 @@ fn ensure_cloudflared_addresses_in_config(recipe: &OrchestratorInput, cf: &Cloud
             }
         }
     }
+    if cf.swap_site.is_some() {
+        if reserved_ports.contains(&ASB_QUOTE_HTTP_PORT)
+            || config.network.prometheus_port == Some(ASB_QUOTE_HTTP_PORT)
+        {
+            panic!(
+                "The swap site needs ASB port {ASB_QUOTE_HTTP_PORT} for GET /quote. Move the other listener to a different port."
+            );
+        }
+        reserved_ports.push(ASB_QUOTE_HTTP_PORT);
+    }
     if reserved_ports.contains(&cf.internal_port) {
         panic!(
             "CLOUDFLARE_TUNNEL_INTERNAL_PORT={} collides with a port the ASB already binds ({:?}). Pick a different internal port.",
@@ -663,6 +673,10 @@ fn print_cloudflared_instructions(cf: &CloudflaredConfig) {
         println!("  6. The swap site is at https://{}/", cf.external_host);
         println!(
             "     Visitors enable it in the Eigenwallet extension's settings, unless it is on the extension's built-in list."
+        );
+        println!(
+            "  7. The public ASB quote is at https://{}/quote",
+            cf.external_host
         );
     }
 }

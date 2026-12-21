@@ -1,6 +1,7 @@
 mod event_loop;
 pub mod metrics;
 mod network;
+pub mod quote_http;
 mod recovery;
 pub mod rpc;
 

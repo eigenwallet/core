@@ -150,6 +150,22 @@ The `asb` creates its peer ID on first start, so the setup takes two passes:
 
 This adds a `wss-filter` service (HAProxy) to the generated `docker-compose.yml`. It serves the page and forwards WebSocket connections to the `asb`. With the swap site enabled, the tunnel's public hostname must point at `wss-filter` instead of the `asb`; the orchestrator prints the exact URL.
 
+### HTTP quote
+
+With the swap site enabled, `GET https://<CLOUDFLARE_TUNNEL_EXTERNAL_HOST>/quote` returns the ASB's peer ID (`peer_id`) and its current peer-to-peer quote (`quote`) as JSON.
+The quote includes the price and trade limits in satoshis, the refund policy and, when available, the reserve proof with the maker's Monero address.
+Anyone can read the quote, including websites on other origins.
+HAProxy forwards this route to `asb:9946` inside the Compose network.
+Keep this port free in the ASB container.
+
+To enable the same endpoint on a standalone ASB, run
+`asb start --quote-http-bind-host 127.0.0.1 --quote-http-bind-port 9946`.
+The listener is off by default and separate from the controller RPC server.
+It accepts only `GET /quote` without a query string.
+The ASB uses the same quote cache as its peers and controller.
+Shared HTTP caches can reuse a successful response for five seconds.
+The listener returns an uncached HTTP 503 if the quote is unavailable.
+
 ## Architecture
 
 The `orchestrator` generates a `docker-compose.yml` file that includes the following containers:

@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- ASB operators can serve the current quote and peer ID over HTTP at `GET /quote`.
+
 ## [5.2.0] - 2026-12-16
 
 - ASB: Cache computed quotes for 30 seconds instead of 120 seconds.
