@@ -25,11 +25,11 @@ use structopt::clap;
 use structopt::clap::ErrorKind;
 mod command;
 use command::{Arguments, Command, parse_args};
-use swap::asb::metrics;
 use swap::asb::rpc::RpcServer;
 use swap::asb::{
     EventLoop, ExchangeRate, Finality, cancel, grant_mercy, punish, redeem, refund, safely_abort,
 };
+use swap::asb::{metrics, quote_http};
 use swap::common::tor::{bootstrap_tor_client, create_tor_client};
 use swap::common::tracing_util::{Format, GeneralLogRetention};
 use swap::common::{self, get_logs, warn_if_outdated};
@@ -164,6 +164,7 @@ pub async fn main() -> Result<()> {
             rpc_bind_host,
             rpc_bind_port,
             rpc_auth_file,
+            quote_http_bind,
         } => {
             let rpc_auth_verifier = match (&rpc_bind_host, &rpc_bind_port) {
                 (Some(_), Some(_)) => {
@@ -432,6 +433,15 @@ pub async fn main() -> Result<()> {
                 config_path.clone(),
             )
             .unwrap();
+
+            let _quote_http_server = if let Some(bind) = quote_http_bind {
+                Some(
+                    quote_http::start(bind, event_loop.peer_id(), event_loop_service.clone())
+                        .await?,
+                )
+            } else {
+                None
+            };
 
             // Start RPC server conditionally
             let _rpc_server = if let (Some(host), Some(port)) = (rpc_bind_host, rpc_bind_port) {

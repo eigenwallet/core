@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - ASB: Derive Kraken quotes from XMR/USD and BTC/USD, reconnect silent Kraken feeds,
   and reset retry delays after a successful price update.
+- ASB operators can serve the current quote and peer ID over HTTP at `GET /quote`.
 
 ## [5.2.0] - 2026-12-16
 

@@ -35,6 +35,7 @@ pub const ELECTRS_MONITORING_PORT: u16 = 4224;
 /// HAProxy between `cloudflared` and the ASB. It also serves the swap site.
 pub const WSS_FILTER_SERVICE: &str = "wss-filter";
 pub const WSS_FILTER_PORT: u16 = 8080;
+pub const ASB_QUOTE_HTTP_PORT: u16 = 9946;
 
 /// Loopback hop inside `wss-filter` that limits the bandwidth of each tunnel.
 const WSS_FILTER_TUNNEL_LIMITER_PORT: u16 = 8081;
@@ -273,6 +274,10 @@ fn build(input: OrchestratorInput) -> String {
 
     let asb_config_path = PathBuf::from(ASB_DATA_DIR).join(ASB_CONFIG_FILE);
     let asb_network: asb::Network = input.networks.clone().into();
+    let serve_quotes = input
+        .cloudflared
+        .as_ref()
+        .is_some_and(|cf| cf.swap_site.is_some());
 
     let command_asb = command![
         "asb",
@@ -282,6 +287,8 @@ fn build(input: OrchestratorInput) -> String {
         flag!("--rpc-bind-port={}", input.ports.asb_rpc_port),
         flag!("--rpc-bind-host=0.0.0.0"),
         flag!("--rpc-auth-file={}", ASB_RPC_AUTH_FILE_IN_CONTAINER),
+        flag!(serve_quotes; "--quote-http-bind-host={}", "0.0.0.0"),
+        flag!(serve_quotes; "--quote-http-bind-port={}", ASB_QUOTE_HTTP_PORT),
     ];
 
     // monerod's --proxy addr:port and --tx-proxy tor,addr;port can only take numeric addr,
@@ -927,9 +934,7 @@ remote_write:
 
 /// Builds the `haproxy.cfg` of `wss-filter`.
 ///
-/// WebSocket upgrades go to the ASB, `GET /` gets the swap site page, and
-/// HAProxy answers everything else itself. The page rule comes after the
-/// per-IP rules, so page loads count towards the limits.
+/// WebSocket upgrades, the swap site and quotes share the per-IP limits.
 pub fn build_wss_filter_haproxy_config(asb_ws_port: u16) -> String {
     format!(
         "\
@@ -983,13 +988,33 @@ frontend wss
   http-request deny deny_status 429 if {{ sc_conn_cur(0) gt {WSS_MAX_CONNECTIONS_PER_IP} }}
   acl websocket req.hdr(upgrade) -i websocket
   acl site_page path /
+  acl quote path -m str /quote
   http-request return status 200 content-type \"text/html; charset=utf-8\" file {SWAP_SITE_PAGE_FILE_IN_CONTAINER} hdr cache-control \"no-cache\" hdr x-content-type-options \"nosniff\" hdr x-frame-options \"DENY\" hdr content-security-policy \"{SWAP_SITE_CONTENT_SECURITY_POLICY}\" hdr referrer-policy \"no-referrer\" if site_page METH_GET !websocket
   http-request return status 405 hdr allow \"GET, HEAD\" if site_page !websocket
-  http-request deny deny_status 404 unless websocket
+  http-request deny deny_status 404 unless websocket or quote
+  use_backend asb-quote if quote !websocket
   default_backend tunnel-limiter-entry
 
 backend tunnel-limiter-entry
   server limiter 127.0.0.1:{WSS_FILTER_TUNNEL_LIMITER_PORT}
+
+cache quotes
+  total-max-size 16
+  max-object-size 8388608
+  max-age 5
+
+backend asb-quote
+  http-request deny deny_status 404 unless {{ url -m str /quote }}
+  http-request return status 405 hdr allow GET unless {{ method GET }}
+  http-request set-header host asb
+  http-request del-header cache-control
+  http-request del-header pragma
+  http-request del-header authorization
+  http-request cache-use quotes
+  http-response cache-store quotes
+  http-after-response set-header access-control-allow-origin * if {{ status ge 400 }}
+  http-after-response set-header cache-control no-store if {{ status ge 400 }}
+  server asb asb:{ASB_QUOTE_HTTP_PORT} resolvers docker init-addr none maxconn 32
 "
     )
 }
