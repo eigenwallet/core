@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- ASB: Derive Kraken quotes from XMR/USD and BTC/USD, reconnect silent Kraken feeds,
+  and reset retry delays after a successful price update.
+
 ## [5.2.0] - 2026-12-16
 
 - ASB: Cache computed quotes for 30 seconds instead of 120 seconds.
