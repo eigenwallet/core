@@ -198,6 +198,8 @@ fn response(status: StatusCode, body: Bytes) -> Response<Full<Bytes>> {
 mod tests {
     use super::*;
     use crate::asb::event_loop::EventLoopRequest;
+    use crate::network::quote::ReserveProofWithAddress;
+    use monero_address::MoneroAddress;
     use std::sync::Arc;
     use swap_core::bitcoin::Amount;
 
@@ -236,10 +238,16 @@ mod tests {
         }
         assert!(requests.is_empty());
 
+        let address = "44Ato7HveWidJYUAVw5QffEcEtSH1DwzSP3FPPkHxNAS4LX9CqgucphTisH978FLHE34YNEx7FcbBfQLQUU8m3NUC4VqsRa";
         let quote = BidQuote {
             price: Amount::from_sat(150_000),
             min_quantity: Amount::from_sat(20_000),
             max_quantity: Amount::from_sat(500_000),
+            reserve_proof: Some(ReserveProofWithAddress {
+                address: MoneroAddress::from_str_with_unchecked_network(address).unwrap(),
+                proof: "test proof".into(),
+                message: peer_id.to_string(),
+            }),
             ..BidQuote::ZERO
         };
         let request = || client.get(format!("{url}/quote")).send();
@@ -252,7 +260,7 @@ mod tests {
             else {
                 panic!("expected a quote request")
             };
-            respond_to.send(Ok(Arc::new(quote.clone()))).unwrap();
+            respond_to.send(Ok(Arc::new(quote))).unwrap();
         });
         let response = response.unwrap();
         assert_eq!(response.status(), StatusCode::OK);
@@ -263,7 +271,20 @@ mod tests {
         );
         assert_eq!(
             response.json::<serde_json::Value>().await.unwrap(),
-            serde_json::json!({"peer_id": peer_id.to_string(), "quote": quote})
+            serde_json::json!({
+                "peer_id": peer_id.to_string(),
+                "quote": {
+                    "price": 150_000,
+                    "min_quantity": 20_000,
+                    "max_quantity": 500_000,
+                    "refund_policy": {"type": "FullRefund"},
+                    "reserve_proof": {
+                        "address": address,
+                        "proof": "test proof",
+                        "message": peer_id.to_string(),
+                    },
+                },
+            })
         );
 
         drop(requests);
@@ -286,6 +307,9 @@ mod tests {
             PeerId::random(),
             EventLoopService::new(sender),
         )));
+        let (closed, client) = oneshot::channel();
+        drop(client);
+        http.send(closed).await.unwrap();
         let (reply, first) = oneshot::channel();
         http.send(reply).await.unwrap();
         let EventLoopRequest::GetCurrentQuote { respond_to } =
@@ -296,6 +320,7 @@ mod tests {
         else {
             panic!("expected a quote request")
         };
+        assert_eq!(http.capacity(), 1);
         drop(first);
         let (reply, second) = oneshot::channel();
         http.send(reply).await.unwrap();

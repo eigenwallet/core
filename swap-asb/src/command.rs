@@ -1023,12 +1023,14 @@ mod tests {
     }
 
     #[test]
-    fn quote_http_requires_both_bind_flags_and_no_rpc() {
+    fn quote_http_requires_a_valid_bind_address() {
         let host = "--quote-http-bind-host=127.0.0.1";
         let port = "--quote-http-bind-port=9946";
         for flag in [host, port] {
             assert!(parse_args([BINARY_NAME, "start", flag]).is_err());
         }
+        let invalid = "--quote-http-bind-host=invalid@host";
+        assert!(parse_args([BINARY_NAME, "start", invalid, port]).is_err());
         let args = parse_args([BINARY_NAME, "start", host, port]).unwrap();
         assert!(matches!(args.cmd, Command::Start {
             quote_http_bind: Some((host, 9946)), ..
