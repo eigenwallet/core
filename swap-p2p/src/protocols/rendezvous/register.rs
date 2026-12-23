@@ -176,7 +176,7 @@ impl NetworkBehaviour for Behaviour {
             if self.registered.contains(&connection_closed.peer_id) {
                 let backoff = self.schedule_re_register_replace(connection_closed.peer_id);
 
-                tracing::info!(
+                tracing::debug!(
                     ?connection_closed.peer_id,
                     seconds_until_next_registration_attempt = %backoff.as_secs(),
                     "Disconnected from rendezvous node, scheduling re-register after backoff"
@@ -215,7 +215,7 @@ impl NetworkBehaviour for Behaviour {
                     // Schedule a re-register
                     let backoff = self.schedule_re_register_replace(*peer);
 
-                    tracing::error!(
+                    tracing::warn!(
                         ?peer,
                         ?err,
                         seconds_until_next_registration_attempt = %backoff.as_secs(),
@@ -277,7 +277,7 @@ impl NetworkBehaviour for Behaviour {
                         error,
                     });
 
-                    tracing::error!(
+                    tracing::warn!(
                         ?rendezvous_node,
                         ?error,
                         seconds_until_next_registration_attempt = %backoff.as_secs(),

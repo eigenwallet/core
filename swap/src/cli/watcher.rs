@@ -58,7 +58,9 @@ impl Watcher {
 
             match self.do_work().await {
                 Ok(()) => (),
-                Err(error) => tracing::error!(%error, "Watcher daemon encountered error"),
+                Err(error) => {
+                    tracing::warn!(error = %format!("{error:#}"), "Watcher daemon encountered error, retrying later")
+                }
             }
         }
     }
@@ -82,7 +84,7 @@ impl Watcher {
         let current_swaps = self
             .get_current_swaps()
             .await
-            .context("Failed to ftech current transactions, retrying later")?;
+            .context("Failed to fetch current transactions, retrying later")?;
 
         // Check for changes for every current swap
         for (swap_id, state) in current_swaps {

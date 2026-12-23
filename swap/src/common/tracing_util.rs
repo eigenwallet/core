@@ -109,7 +109,10 @@ pub fn init(
     let libp2p_file_layer = json_rolling_layer!(
         &dir,
         "tracing-libp2p",
-        env_filter_with_all_crates(vec![(crates::LIBP2P_CRATES.to_vec(), LevelFilter::TRACE)]),
+        env_filter_with_all_crates(vec![
+            (crates::LIBP2P_CRATES.to_vec(), LevelFilter::TRACE),
+            (crates::NOISY_LIBP2P_MODULES.to_vec(), LevelFilter::INFO),
+        ]),
         24
     );
 
@@ -274,9 +277,12 @@ mod crates {
         // TODO: Maybe add "swap_p2p" here too?
     ];
 
+    pub const NOISY_LIBP2P_MODULES: &[&str] = &["libp2p_noise", "libp2p_core::transport::choice"];
+
     pub const OUR_CRATES: &[&str] = &[
         // Library crates
         "bitcoin_wallet",
+        "electrum_pool",
         "monero_wallet",
         "monero_wallet_ng",
         "swap_p2p",

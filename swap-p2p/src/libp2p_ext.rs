@@ -1,6 +1,8 @@
 use libp2p::multiaddr::Protocol;
+use libp2p::swarm::DialError;
 use libp2p::{Multiaddr, PeerId};
 use std::collections::HashMap;
+use std::error::Error;
 
 pub trait MultiAddrExt {
     fn extract_peer_id(&self) -> Option<PeerId>;
@@ -42,6 +44,40 @@ impl MultiAddrExt for Multiaddr {
             _ => false,
         })
     }
+}
+
+pub trait DialErrorExt {
+    fn summary(&self) -> String;
+}
+
+impl DialErrorExt for DialError {
+    fn summary(&self) -> String {
+        let DialError::Transport(errors) = self else {
+            return root_cause(self);
+        };
+
+        errors
+            .iter()
+            .map(|(address, error)| {
+                let mut address = address.clone();
+                if address.extract_peer_id().is_some() {
+                    address.pop();
+                }
+
+                format!("{address}: {}", root_cause(error))
+            })
+            .collect::<Vec<_>>()
+            .join(", ")
+    }
+}
+
+fn root_cause(error: &dyn Error) -> String {
+    let mut cause = error;
+    while let Some(source) = cause.source() {
+        cause = source;
+    }
+
+    cause.to_string()
 }
 
 pub trait MultiAddrVecExt {

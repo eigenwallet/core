@@ -377,8 +377,6 @@ impl TxLock {
             script_pubkey: spend_address.script_pubkey(),
         };
 
-        tracing::debug!(fee=%spending_fee.to_sat(), "Constructed Bitcoin spending transaction");
-
         Transaction {
             version: bitcoin::transaction::Version(2),
             lock_time: PackedLockTime::from_height(0).expect("0 to be below lock time threshold"),

@@ -7,7 +7,7 @@ use std::sync::{Arc, RwLock};
 use std::time::Duration;
 use std::time::Instant;
 use tokio::task::spawn_blocking;
-use tracing::{debug, error, instrument, trace, warn};
+use tracing::{Instrument, debug, instrument, trace, warn};
 
 /// Failover pool for Electrum connections.
 ///
@@ -86,7 +86,7 @@ where
             match self.get_or_init_client_async(idx).await {
                 Ok(client) => return Ok(client),
                 Err(e) => {
-                    trace!(
+                    debug!(
                         server_url = self.urls[idx],
                         error = ?e,
                         "Failed to initialize client, trying next client"
@@ -112,7 +112,7 @@ where
             return Err(Error::Protocol("No Electrum URLs provided".into()));
         }
 
-        debug!(
+        trace!(
             servers = ?urls,
             server_count = urls.len(),
             timeout_seconds = config.request_timeout,
@@ -227,7 +227,7 @@ where
             let client = match self.get_or_init_client_sync(idx) {
                 Ok(client) => client,
                 Err(err) => {
-                    trace!(
+                    debug!(
                         server_url = self.urls[idx],
                         attempt = errors.len(),
                         error = ?err,
@@ -251,7 +251,7 @@ where
                     return Ok(res);
                 }
                 Err(err) => {
-                    trace!(
+                    debug!(
                         server_url = self.urls[idx],
                         attempt = errors.len(),
                         duration_ms = start.elapsed().as_millis(),
@@ -338,14 +338,21 @@ where
                 let balancer = self.clone();
 
                 tokio::spawn(async move {
-                    match balancer.get_or_init_client_async(idx).await {
+                    let result = match balancer.get_or_init_client_async(idx).await {
                         Ok(client) => tokio::task::spawn_blocking(move || f(&client))
                             .await
                             .map_err(|e| Error::IOError(std::io::Error::other(format!("{e:?}"))))
                             .and_then(|result| result),
                         Err(e) => Err(e),
+                    };
+
+                    if let Err(error) = &result {
+                        debug!(server_url = balancer.urls[idx], %error, "Electrum request failed");
                     }
-                })
+
+                    result
+                }
+                .in_current_span())
             })
             .collect();
 
@@ -433,7 +440,7 @@ where
                 "Transaction broadcast completed successfully"
             );
         } else {
-            error!(
+            debug!(
                 txid = %txid,
                 total_attempts = results.len(),
                 duration_ms = start_time.elapsed().as_millis(),
