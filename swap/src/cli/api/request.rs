@@ -5,6 +5,7 @@ use crate::cli::api::tauri_bindings::{
     TauriSwapProgressEvent,
 };
 use crate::cli::list_sellers::QuoteWithAddress;
+use crate::cli::reserve_proof::verify_reserve_proof;
 use crate::common::{get_logs, redact};
 use crate::monero::MoneroAddressPool;
 use crate::monero::wallet_rpc::MoneroDaemon;
@@ -1227,6 +1228,40 @@ pub async fn buy_xmr(
         return Ok(());
     };
 
+    event_loop_handle
+        .queue_peer_address(seller_peer_id, seller_multiaddr.clone())
+        .await?;
+
+    let verification = tokio::select! {
+        result = verify_reserve_proof(
+            &monero_wallet,
+            &mut event_loop_handle,
+            &tauri_handle,
+            swap_id,
+            seller_peer_id,
+            &quote,
+            tx_lock_amount,
+        ) => result,
+        _ = context.swap_lock.listen_for_swap_force_suspension() => {
+            context.swap_lock.release_swap_lock().await?;
+            tauri_handle.emit_swap_progress_event(swap_id, TauriSwapProgressEvent::Released);
+
+            return Ok(());
+        },
+    };
+
+    if let Err(problem) = verification {
+        tracing::error!(%swap_id, ?problem, "Did not start the swap because the reserve proof of the maker could not be verified");
+        tauri_handle.emit_swap_progress_event(
+            swap_id,
+            TauriSwapProgressEvent::ReserveProofVerificationFailed { problem },
+        );
+        context.swap_lock.release_swap_lock().await?;
+        tauri_handle.emit_swap_progress_event(swap_id, TauriSwapProgressEvent::Released);
+
+        return Ok(());
+    }
+
     let accepted_quote_terms = AcceptedQuoteTerms {
         quoted_price: quote.price,
         max_offer_difference_to_quote_percent,
@@ -1247,11 +1282,6 @@ pub async fn buy_xmr(
         .await?;
 
     db.insert_monero_address_pool(swap_id, monero_receive_pool.clone())
-        .await?;
-
-    // Add the seller's address to the swarm
-    event_loop_handle
-        .queue_peer_address(seller_peer_id, seller_multiaddr.clone())
         .await?;
 
     tauri_handle.emit_swap_progress_event(

@@ -31,6 +31,10 @@ import CancelTimelockExpiredPage from "./in_progress/CancelTimelockExpiredPage";
 import EncryptedSignatureSentPage from "./in_progress/EncryptedSignatureSentPage";
 import ReceivedQuotePage from "./in_progress/ReceivedQuotePage";
 import SwapSetupInflightPage from "./in_progress/SwapSetupInflightPage";
+import {
+  ReserveProofVerificationFailedPage,
+  VerifyingReserveProofPage,
+} from "./in_progress/VerifyingReserveProofPage";
 import WaitingForXmrConfirmationsBeforeRedeemPage from "./in_progress/WaitingForXmrConfirmationsBeforeRedeemPage";
 import XmrLockTxInMempoolPage from "./in_progress/XmrLockInMempoolPage";
 import { exhaustiveGuard } from "utils/typescriptUtils";
@@ -72,6 +76,16 @@ export default function SwapStatePage({ state }: { state: SwapState | null }) {
       // This double check is necessary for the typescript compiler to infer types
       if (state.curr.type === "WaitingForBtcDeposit") {
         return <DepositAndChooseOfferPage {...state.curr.content} />;
+      }
+      break;
+    case "VerifyingReserveProof":
+      if (state.curr.type === "VerifyingReserveProof") {
+        return <VerifyingReserveProofPage {...state.curr.content} />;
+      }
+      break;
+    case "ReserveProofVerificationFailed":
+      if (state.curr.type === "ReserveProofVerificationFailed") {
+        return <ReserveProofVerificationFailedPage {...state.curr.content} />;
       }
       break;
     case "SwapSetupInflight":

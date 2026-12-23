@@ -9,8 +9,10 @@ pub use monero_sys::{Daemon, TxReceipt, WalletHandle as Wallet, WalletHandleList
 use anyhow::{Context, Result};
 use monero_address::Network;
 use monero_daemon_rpc::MoneroDaemon;
+use monero_interface::InterfaceError;
 use monero_oxide_wallet::transaction::{NotPruned, Transaction};
 use monero_simple_request_rpc::SimpleRequestTransport;
+use monero_wallet_ng::reserve_proof::{Reserve, ReserveProofError};
 use std::time::Duration;
 use std::{path::PathBuf, sync::Arc};
 use swap_core::monero::primitives::{Amount, BlockHeight, PrivateViewKey, TxHash};
@@ -398,6 +400,21 @@ impl Wallets {
             .context("Failed to get block height from daemon")?;
 
         Ok(height as u64)
+    }
+
+    pub async fn check_reserve_proof(
+        &self,
+        address: &monero_address::MoneroAddress,
+        message: &str,
+        proof: &str,
+    ) -> Result<Reserve, ReserveProofError> {
+        let rpc_client = self
+            .rpc_client()
+            .await
+            .map_err(|err| InterfaceError::InterfaceError(format!("{err:#}")))?;
+
+        monero_wallet_ng::reserve_proof::check_reserve_proof(&rpc_client, address, message, proof)
+            .await
     }
 
     /// Scans from `start_height` to `target_tip` or the current tip, then the mempool; this can take a long time.

@@ -1068,6 +1068,33 @@ impl From<&HermesProgress> for HermesProgressKind {
 
 #[derive(Serialize, Clone)]
 #[typeshare]
+#[serde(tag = "type", content = "content")]
+pub enum ReserveProofVerificationStatus {
+    Verifying,
+    RequestingNewQuote {
+        problem: ReserveProofProblem,
+        attempt: u32,
+        max_attempts: u32,
+    },
+    WaitingForRetry {
+        problem: ReserveProofProblem,
+        #[typeshare(serialized_as = "number")]
+        retry_at_ts: u64,
+    },
+}
+
+#[derive(Serialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[typeshare]
+pub enum ReserveProofProblem {
+    MoneroNodeUnreachable,
+    MakerUnreachable,
+    ProofMissing,
+    ProofInvalid,
+    ReserveTooSmall,
+}
+
+#[derive(Serialize, Clone)]
+#[typeshare]
 pub struct TauriSwapProgressEventWrapper {
     #[typeshare(serialized_as = "string")]
     swap_id: Uuid,
@@ -1096,6 +1123,12 @@ pub enum TauriSwapProgressEvent {
         #[typeshare(serialized_as = "Option<number>")]
         apollo_fee: Option<bitcoin::Amount>,
         known_quotes: Vec<QuoteWithAddress>,
+    },
+    VerifyingReserveProof {
+        status: ReserveProofVerificationStatus,
+    },
+    ReserveProofVerificationFailed {
+        problem: ReserveProofProblem,
     },
     SwapSetupInflight {
         #[typeshare(serialized_as = "number")]

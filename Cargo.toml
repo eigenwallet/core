@@ -42,6 +42,7 @@ bitcoin = { version = "0.32", features = ["rand", "serde"] }
 
 # monero-oxide
 monero-address = { git = "https://github.com/kayabaNerve/monero-oxide.git" }
+monero-base58 = { git = "https://github.com/kayabaNerve/monero-oxide.git" }
 monero-daemon-rpc = { git = "https://github.com/kayabaNerve/monero-oxide.git" }
 monero-interface = { git = "https://github.com/kayabaNerve/monero-oxide.git" }
 monero-oxide = { git = "https://github.com/kayabaNerve/monero-oxide.git" }

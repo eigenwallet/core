@@ -65,6 +65,8 @@ function getActiveStep(state: SwapState | null): PathStep | null {
     // No funds have been locked
     case "ReceivedQuote":
     case "WaitingForBtcDeposit":
+    case "VerifyingReserveProof":
+    case "ReserveProofVerificationFailed":
     case "SwapSetupInflight":
       return null; // No funds have been locked yet
 
