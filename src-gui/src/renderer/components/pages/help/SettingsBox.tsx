@@ -45,6 +45,7 @@ import {
   setTorEnabled,
   setAllowOnionDials,
   setEnableMoneroTor,
+  setEnableTorPow,
   setUseMoneroRpcPool,
   setMoneroRedeemPolicy,
   setMoneroRedeemAddress,
@@ -112,6 +113,7 @@ export default function SettingsBox() {
                 <TorSettings />
                 <OnionDialSettings />
                 <MoneroTorSettings />
+                <TorPowSetting />
                 <DonationTipSetting />
                 <RedeemPolicySetting />
                 <RefundPolicySetting />
@@ -921,6 +923,37 @@ function MoneroTorSettings() {
       <TableCell>
         <Switch
           checked={enableMoneroTor}
+          onChange={handleChange}
+          color="primary"
+        />
+      </TableCell>
+    </TableRow>
+  );
+}
+
+function TorPowSetting() {
+  const dispatch = useAppDispatch();
+  const torEnabled = useSettings((settings) => settings.enableTor);
+  const enableTorPow = useSettings((settings) => settings.enableTorPow);
+
+  const handleChange = (event: React.ChangeEvent<HTMLInputElement>) =>
+    dispatch(setEnableTorPow(event.target.checked));
+
+  if (!torEnabled) {
+    return null;
+  }
+
+  return (
+    <TableRow>
+      <TableCell>
+        <SettingLabel
+          label="Solve Tor proof-of-work"
+          tooltip="Makers under heavy load serve clients that solve a puzzle first. Solving puzzles can use a lot of CPU. Requires a restart to take effect."
+        />
+      </TableCell>
+      <TableCell>
+        <Switch
+          checked={enableTorPow}
           onChange={handleChange}
           color="primary"
         />

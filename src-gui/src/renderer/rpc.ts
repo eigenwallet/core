@@ -252,6 +252,7 @@ export async function initializeContext() {
   const useMoneroRpcPool = store.getState().settings.useMoneroRpcPool;
 
   const useMoneroTor = store.getState().settings.enableMoneroTor;
+  const enableTorPow = store.getState().settings.enableTorPow;
   const rendezvousPoints = Array.from(
     new Set([
       ...store.getState().settings.rendezvousPoints,
@@ -282,6 +283,7 @@ export async function initializeContext() {
     use_tor: useTor,
     allow_onion_dials: store.getState().settings.allowOnionDials === true,
     enable_monero_tor: useMoneroTor,
+    enable_tor_pow: enableTorPow,
     rendezvous_points: rendezvousPoints,
   };
 
