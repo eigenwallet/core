@@ -5,6 +5,7 @@ edition = "2024"
 
 [dev-dependencies]
 monero-address = { workspace = true }
+monero-base58 = { workspace = true }
 monero-daemon-rpc = { workspace = true }
 monero-harness = { path = "../monero-harness" }
 monero-interface = { workspace = true }

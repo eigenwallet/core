@@ -7,6 +7,7 @@ import {
   LockBitcoinDetails,
   MoneroAddressPool,
   QuoteWithAddress,
+  ReserveProofProblem,
   TauriSwapProgressEvent,
 } from "models/tauriModel";
 
@@ -172,6 +173,10 @@ const baseScenario: TauriSwapProgressEvent[] = [
       apollo_fee: 1500,
       known_quotes: MOCK_KNOWN_QUOTES,
     },
+  },
+  {
+    type: "VerifyingReserveProof",
+    content: { status: { type: "Verifying" } },
   },
   { type: "SwapSetupInflight", content: { btc_lock_amount: 50_000_000 } },
   { type: "RetrievingMoneroBlockheight" },
@@ -532,8 +537,47 @@ const swapSetupMarkupTooHigh: TauriSwapProgressEvent[] = baseScenario.slice(
   baseScenario.findIndex((event) => event.type === "SwapSetupInflight") + 1,
 );
 
+const reserveProofFailed: TauriSwapProgressEvent[] = [
+  ...baseScenario.slice(0, 2),
+  {
+    type: "VerifyingReserveProof",
+    content: { status: { type: "Verifying" } },
+  },
+  {
+    type: "VerifyingReserveProof",
+    content: {
+      status: {
+        type: "WaitingForRetry",
+        content: {
+          problem: ReserveProofProblem.MoneroNodeUnreachable,
+          retry_at_ts: Math.floor(Date.now() / 1000) + 60,
+        },
+      },
+    },
+  },
+  {
+    type: "VerifyingReserveProof",
+    content: {
+      status: {
+        type: "RequestingNewQuote",
+        content: {
+          problem: ReserveProofProblem.ProofInvalid,
+          attempt: 2,
+          max_attempts: 5,
+        },
+      },
+    },
+  },
+  {
+    type: "ReserveProofVerificationFailed",
+    content: { problem: ReserveProofProblem.ReserveTooSmall },
+  },
+  { type: "Released" },
+];
+
 export const scenarios: Record<string, TauriSwapProgressEvent[]> = {
   happyPath,
+  reserveProofFailed,
   swapSetupMarkupTooHigh,
   cooperativeRedeem,
   cooperativeRedeemRejected,

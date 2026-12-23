@@ -1,6 +1,11 @@
 use monero_harness::Cli;
 use monero_sys::WalletHandle;
+use monero_wallet_ng::reserve_proof::{
+    InvalidReserveProof, Reserve, ReserveProofError, check_reserve_proof,
+};
 use testcontainers::Container;
+
+const ONE_XMR: u64 = 1_000_000_000_000;
 
 type TestSetup<'a> = (
     WalletHandle,
@@ -142,4 +147,83 @@ async fn reserve_proof_invalid_signature() -> anyhow::Result<()> {
     );
 
     Ok(())
+}
+
+#[tokio::test]
+async fn oxide_verifier_accepts_wallet2_proofs_and_rejects_manipulated_ones() -> anyhow::Result<()>
+{
+    let cli = Cli::default();
+    let (monero, _c, _wc) =
+        monero_harness::Monero::new_with_sync_specified(&cli, vec!["alice"], false).await?;
+    monero.init_and_start_miner().await?;
+    let miner = monero.wallet("miner")?;
+    let alice = monero.wallet("alice")?;
+
+    let subaddress = {
+        alice.create_subaddress(0, "sub").await?;
+        alice.address_at(0, 1).await?
+    };
+    let address = alice.address().await?;
+    miner.transfer(&address, 3 * ONE_XMR).await?;
+    miner.transfer(&subaddress, 2 * ONE_XMR).await?;
+    monero.monerod().stop_miner().await;
+    monero.generate_blocks().await?;
+    alice.refresh().await?;
+
+    let node = monero.monerod().client();
+    let proof = alice.wallet().get_reserve_proof(0, None, "maker").await?;
+
+    let reserve = check_reserve_proof(node, &address, "maker", &proof).await?;
+    assert_eq!(
+        reserve,
+        Reserve {
+            total: 5 * ONE_XMR,
+            spent: 0
+        }
+    );
+
+    let invalid = |result: Result<Reserve, ReserveProofError>| match result {
+        Err(ReserveProofError::Invalid(reason)) => reason,
+        other => panic!("Expected an invalid proof but got {other:?}"),
+    };
+
+    assert_eq!(
+        invalid(check_reserve_proof(node, &address, "other maker", &proof).await),
+        InvalidReserveProof::SpendKeySignature
+    );
+    assert_eq!(
+        invalid(check_reserve_proof(node, &miner.address().await?, "maker", &proof).await),
+        InvalidReserveProof::SpendKeySignature
+    );
+    assert_eq!(
+        invalid(
+            check_reserve_proof(node, &address, "maker", &list_first_output_twice(&proof)).await
+        ),
+        InvalidReserveProof::DuplicateOutput
+    );
+
+    alice.sweep(&miner.address().await?).await?;
+    let in_pool = check_reserve_proof(node, &address, "maker", &proof).await?;
+    assert_eq!(in_pool.unspent(), 0);
+    monero.generate_blocks().await?;
+    let confirmed = check_reserve_proof(node, &address, "maker", &proof).await?;
+    assert_eq!(
+        confirmed,
+        Reserve {
+            total: 5 * ONE_XMR,
+            spent: 5 * ONE_XMR
+        }
+    );
+
+    Ok(())
+}
+
+fn list_first_output_twice(proof: &str) -> String {
+    const HEADER: &str = "ReserveProofV2";
+    let bytes = monero_base58::decode(proof.strip_prefix(HEADER).unwrap()).unwrap();
+    let entry_length = 1 + 32 + 1 + 32 + 32 + 64 + 64;
+    let (count, entries) = bytes.split_first().unwrap();
+    let manipulated = [&[count + 1], &entries[..entry_length], entries].concat();
+
+    format!("{HEADER}{}", monero_base58::encode(&manipulated))
 }

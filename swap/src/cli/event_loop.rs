@@ -469,6 +469,7 @@ impl EventLoop {
 
                             let quotes_with_addresses: Vec<QuoteWithAddress> = quotes
                                 .into_iter()
+                                .filter(|(_, _, quote, _)| quote.reserve_proof.is_some())
                                 .map(|(peer_id, multiaddr, quote, version)| QuoteWithAddress {
                                     peer_id,
                                     multiaddr,

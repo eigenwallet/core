@@ -25,6 +25,8 @@ tokio = { workspace = true, features = ["time"] }
 tracing = { workspace = true }
 
 # monero-oxide crates
+monero-address = { workspace = true }
+monero-base58 = { workspace = true }
 monero-daemon-rpc = { workspace = true }
 monero-interface = { workspace = true }
 monero-oxide = { workspace = true }

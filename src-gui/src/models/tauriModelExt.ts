@@ -459,6 +459,8 @@ export function haveFundsBeenLocked(
     case "CheckingMoneroNodeConnectivity":
     case "ReceivedQuote":
     case "WaitingForBtcDeposit":
+    case "VerifyingReserveProof":
+    case "ReserveProofVerificationFailed":
     case "SwapSetupInflight":
       return false;
   }

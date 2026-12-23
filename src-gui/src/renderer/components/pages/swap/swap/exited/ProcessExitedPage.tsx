@@ -18,7 +18,8 @@ export default function ProcessExitedPage({
   // We only show the last state if its a final state (XmrRedeemed, BtcRefunded, BtcPunished, CooperativeRedeemRejected)
   if (
     prevState != null &&
-    (prevState.type === "XmrRedeemed" ||
+    (prevState.type === "ReserveProofVerificationFailed" ||
+      prevState.type === "XmrRedeemed" ||
       prevState.type === "BtcRefunded" ||
       prevState.type === "BtcPunished" ||
       prevState.type === "CooperativeRedeemRejected" ||
