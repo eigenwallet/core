@@ -221,7 +221,10 @@ impl Manager {
         let pending = match self.db.pending_apollo_progress().await {
             Ok(pending) => pending,
             Err(error) => {
-                tracing::error!(?error, "Failed to load the pending Apollo progress");
+                tracing::warn!(
+                    error = %format!("{error:#}"),
+                    "Failed to load the pending Apollo progress, retrying later"
+                );
                 return;
             }
         };

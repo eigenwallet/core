@@ -82,7 +82,7 @@ where
         let (err, next) = match err {
             backoff::Error::Permanent(err) => {
                 tracing::error!(
-                    "Failed operation `{}` with permanent error: {:#?}, we will not retry",
+                    "Failed operation `{}` with permanent error: {:#}, we will not retry",
                     description,
                     err
                 );
@@ -93,7 +93,7 @@ where
                     Some(next) => (err, next),
                     None => {
                         tracing::error!(
-                            "Failed operation `{}` with error: {:#?}, no more retries left",
+                            "Failed operation `{}` with error: {:#}, no more retries left",
                             description,
                             err
                         );
@@ -104,7 +104,7 @@ where
         };
 
         tracing::warn!(
-            "Failed operation `{}` with error: {:#?}, retrying in {} seconds",
+            "Failed operation `{}` with error: {:#}, retrying in {} seconds",
             description,
             err,
             next.as_secs()

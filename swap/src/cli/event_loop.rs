@@ -21,6 +21,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Duration;
 use swap_core::bitcoin::EncryptedSignature;
+use swap_p2p::libp2p_ext::DialErrorExt;
 use swap_p2p::protocols::redial;
 use swap_p2p::protocols::swap_setup::bob::PendingCommit;
 use swap_p2p::protocols::tor_dial_filter::TorDialFilter;
@@ -382,12 +383,18 @@ impl EventLoop {
                         SwarmEvent::Dialing { peer_id: Some(peer_id), connection_id } => {
                             let span = self.get_peer_span(peer_id);
                             let _span_guard = span.enter();
-                            tracing::debug!(%peer_id, %connection_id, "Dialing peer");
+                            tracing::trace!(%peer_id, %connection_id, "Dialing peer");
                         }
                         SwarmEvent::ConnectionClosed { peer_id, num_established, cause: Some(error), connection_id, endpoint } if num_established == 0 => {
                             let span = self.get_peer_span(peer_id);
                             let _span_guard = span.enter();
-                            tracing::warn!(%peer_id, peer_addr = %endpoint.get_remote_address(), cause = ?error, %connection_id, "Lost connection to peer");
+                            let peer_addr = endpoint.get_remote_address();
+
+                            if self.has_running_swap_with(peer_id) {
+                                tracing::warn!(%peer_id, %peer_addr, cause = ?error, %connection_id, "Lost connection to peer of a running swap");
+                            } else {
+                                tracing::info!(%peer_id, %peer_addr, cause = ?error, %connection_id, "Lost connection to peer");
+                            }
                         }
                         SwarmEvent::ConnectionClosed { peer_id, num_established, cause: None, .. } if num_established == 0 => {
                             // no error means the disconnection was requested
@@ -398,7 +405,14 @@ impl EventLoop {
                         SwarmEvent::OutgoingConnectionError { peer_id: Some(peer_id),  error, connection_id } => {
                             let span = self.get_peer_span(peer_id);
                             let _span_guard = span.enter();
-                            tracing::warn!(%peer_id, %connection_id, ?error, "Outgoing connection error to peer");
+
+                            let error = error.summary();
+
+                            if self.has_running_swap_with(peer_id) {
+                                tracing::warn!(%peer_id, %connection_id, %error, "Outgoing connection error to peer of a running swap");
+                            } else {
+                                tracing::debug!(%peer_id, %connection_id, %error, "Outgoing connection error to peer");
+                            }
                         }
                         SwarmEvent::Behaviour(OutEvent::OutboundRequestResponseFailure {peer, error, request_id, protocol}) => {
                             tracing::error!(
@@ -607,6 +621,12 @@ impl EventLoop {
                 },
             }
         }
+    }
+
+    fn has_running_swap_with(&self, peer_id: PeerId) -> bool {
+        self.registered_swap_handlers
+            .values()
+            .any(|(peer, sender, _)| *peer == peer_id && !sender.is_closed())
     }
 
     fn get_peer_span(&self, peer_id: PeerId) -> tracing::Span {

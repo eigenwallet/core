@@ -1300,7 +1300,7 @@ pub async fn buy_xmr(
             } => {
                 match swap_result {
                     Ok(state) => {
-                        tracing::debug!(%swap_id, state=%state, "Swap completed")
+                        tracing::info!(%swap_id, %state, "Swap run ended")
                     }
                     Err(error) => {
                         tracing::error!(%swap_id, "Failed to complete swap: {:#}", error)
@@ -1308,7 +1308,6 @@ pub async fn buy_xmr(
                 }
             },
         };
-        tracing::debug!(%swap_id, "Swap completed");
 
         context
             .swap_lock
@@ -1390,7 +1389,7 @@ pub async fn resume_swap(
                 swap_result = bob::run(swap) => {
                     match swap_result {
                         Ok(state) => {
-                            tracing::debug!(%swap_id, state=%state, "Swap completed after resuming")
+                            tracing::info!(%swap_id, %state, "Resumed swap run ended")
                         }
                         Err(error) => {
                             tracing::error!(%swap_id, "Failed to resume swap: {:#}", error)

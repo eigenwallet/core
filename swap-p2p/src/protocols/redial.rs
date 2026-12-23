@@ -1,5 +1,6 @@
 use crate::behaviour_util::{BackoffTracker, ConnectionTracker, Trigger};
 use crate::futures_util::FuturesHashSet;
+use crate::libp2p_ext::DialErrorExt;
 use crate::out_event;
 use libp2p::PeerId;
 use libp2p::core::Multiaddr;
@@ -232,7 +233,7 @@ impl NetworkBehaviour for Behaviour {
                     _ => {
                         if let Some(peer_id) = event.peer_id {
                             if self.peers.contains(&peer_id) {
-                                tracing::trace!(peer = %peer_id, dial_error = ?event.error, "Dial failure occurred. We will backoff and schedule a redial for this peer.");
+                                tracing::trace!(peer = %peer_id, dial_error = %event.error.summary(), "Dial failure occurred. We will backoff and schedule a redial for this peer.");
 
                                 // Increment the backoff for the peer because we failed to connect
                                 self.backoff.increment(&peer_id);

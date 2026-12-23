@@ -222,7 +222,7 @@ impl NetworkBehaviour for Behaviour {
                     self.pending_to_discover
                         .insert(rendezvous_node, tokio::time::sleep(backoff).boxed());
 
-                    tracing::error!(
+                    tracing::warn!(
                         ?rendezvous_node,
                         ?error,
                         seconds_until_next_discovery_attempt = %backoff.as_secs(),

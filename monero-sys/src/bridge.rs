@@ -782,6 +782,10 @@ fn forward_cpp_log(
             || func_str.starts_with("void tools::wallet2::get_outs(")
             || msg_str.starts_with("Processed block: <")
             || msg_str.starts_with("Found new pool tx: <")
+            || msg_str.starts_with("Block is already in blockchain: ")
+            || msg_str.starts_with("Skipped block by height: ")
+            || msg_str.starts_with("READ ENDS: Success")
+            || msg_str.starts_with("http_stream_filter::parse_cached_header(*)")
         {
             return;
         }

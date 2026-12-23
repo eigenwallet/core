@@ -226,9 +226,9 @@ async fn advance_state(
     env_config: env::Config,
 ) -> Result<BobState> {
     if let Some(substate) = state.substate() {
-        tracing::debug!(%state, %substate, "Advancing state");
+        tracing::info!(%swap_id, %state, %substate, "Advancing state");
     } else {
-        tracing::debug!(%state, "Advancing state");
+        tracing::info!(%swap_id, %state, "Advancing state");
     }
 
     Ok(match state {

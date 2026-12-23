@@ -10,7 +10,7 @@ use axum::{
 use tokio::task::JoinHandle;
 use tor_rtcompat::tokio::TokioRustlsRuntime;
 use tower_http::cors::CorsLayer;
-use tracing::{error, info};
+use tracing::{error, info, warn};
 
 /// Type alias for the Tor client used throughout the crate
 pub type TorClientArc = Arc<TorClient<TokioRustlsRuntime>>;
@@ -91,7 +91,7 @@ pub async fn create_app_with_receiver(
     let status_update_handle = tokio::spawn(async move {
         loop {
             if let Err(e) = node_pool_for_health_check.publish_status_update().await {
-                error!("Failed to publish status update: {}", e);
+                warn!("Failed to publish status update, retrying: {}", e);
             }
 
             interval.tick().await;
