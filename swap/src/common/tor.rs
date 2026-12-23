@@ -14,6 +14,7 @@ static TOR_RESOLVE_TIMEOUT: Duration = Duration::from_secs(20);
 /// Creates an unbootstrapped Tor client
 pub async fn create_tor_client(
     data_dir: &Path,
+    solve_pow: bool,
 ) -> Result<Arc<TorClient<TokioRustlsRuntime>>, Error> {
     // We store the Tor state in the data directory
     let data_dir = data_dir.join("tor");
@@ -45,6 +46,7 @@ pub async fn create_tor_client(
     config
         .stream_timeouts()
         .resolve_timeout(TOR_RESOLVE_TIMEOUT);
+    config.circuit_timing().hs_client_pow_enabled(solve_pow);
 
     let config = config
         .build()

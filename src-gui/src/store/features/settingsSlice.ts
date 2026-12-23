@@ -40,6 +40,7 @@ export interface SettingsState {
   allowOnionDials: boolean;
   /// Whether to route Monero wallet traffic through Tor
   enableMoneroTor: boolean;
+  enableTorPow: boolean;
   /// Whether to use the Monero RPC pool for load balancing (true) or custom nodes (false)
   useMoneroRpcPool: boolean;
   userHasSeenIntroduction: boolean;
@@ -138,6 +139,7 @@ const initialState: SettingsState = {
   enableTor: true,
   allowOnionDials: false,
   enableMoneroTor: false, // Default to not routing Monero traffic through Tor
+  enableTorPow: false,
   useMoneroRpcPool: true, // Default to using RPC pool
   userHasSeenIntroduction: false,
   userHasSeenAntiSpamInfo: false,
@@ -253,6 +255,9 @@ const alertsSlice = createSlice({
     },
     setEnableMoneroTor(slice, action: PayloadAction<boolean>) {
       slice.enableMoneroTor = action.payload;
+    },
+    setEnableTorPow(slice, action: PayloadAction<boolean>) {
+      slice.enableTorPow = action.payload;
     },
     setUseMoneroRpcPool(slice, action: PayloadAction<boolean>) {
       slice.useMoneroRpcPool = action.payload;
@@ -402,6 +407,7 @@ export const {
   setTorEnabled,
   setAllowOnionDials,
   setEnableMoneroTor,
+  setEnableTorPow,
   setUseMoneroRpcPool,
   setUserHasSeenIntroduction,
   setUserHasSeenAntiSpamInfo,

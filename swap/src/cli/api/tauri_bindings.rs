@@ -1341,6 +1341,7 @@ pub struct TauriSettings {
     pub allow_onion_dials: bool,
     /// Whether to route Monero wallet traffic through Tor
     pub enable_monero_tor: bool,
+    pub enable_tor_pow: bool,
     /// The list of rendezvous points to connect to
     pub rendezvous_points: Vec<String>,
 }

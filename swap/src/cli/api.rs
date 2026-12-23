@@ -482,6 +482,7 @@ mod builder {
         tor: bool,
         allow_onion_dials: bool,
         enable_monero_tor: bool,
+        enable_tor_pow: bool,
         tauri_handle: Option<TauriHandle>,
         rendezvous_points: Vec<(PeerId, Vec<Multiaddr>)>,
     }
@@ -507,6 +508,7 @@ mod builder {
                 tor: false,
                 allow_onion_dials: true,
                 enable_monero_tor: false,
+                enable_tor_pow: true,
                 tauri_handle: None,
                 rendezvous_points: Vec::new(),
             }
@@ -563,6 +565,11 @@ mod builder {
         /// Whether to route Monero wallet traffic through Tor (default false)
         pub fn with_enable_monero_tor(mut self, enable_monero_tor: bool) -> Self {
             self.enable_monero_tor = enable_monero_tor;
+            self
+        }
+
+        pub fn with_enable_tor_pow(mut self, enable_tor_pow: bool) -> Self {
+            self.enable_tor_pow = enable_tor_pow;
             self
         }
 
@@ -633,7 +640,7 @@ mod builder {
                 let tauri_handle = self.tauri_handle.clone();
                 async move {
                     let unbootstrapped_tor_client = if self.tor {
-                        match create_tor_client(&base_data_dir).await.inspect_err(|err| {
+                        match create_tor_client(&base_data_dir, self.enable_tor_pow).await.inspect_err(|err| {
                             tracing::warn!(%err, "Failed to create Tor client. We will continue without Tor");
                         }) {
                             Ok(client) => Some(client),
