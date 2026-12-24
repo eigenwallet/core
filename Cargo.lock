@@ -3039,8 +3039,7 @@ dependencies = [
 [[package]]
 name = "electrum-client"
 version = "0.24.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a5059f13888a90486e7268bbce59b175f5f76b1c55e5b9c568ceaa42d2b8507c"
+source = "git+https://github.com/eigenwallet/rust-electrum-client?rev=c9b4dde1e71de77837cbdb9637d012e1122abd05#c9b4dde1e71de77837cbdb9637d012e1122abd05"
 dependencies = [
  "bitcoin 0.32.8",
  "byteorder",
@@ -3061,6 +3060,7 @@ dependencies = [
  "bitcoin 0.32.8",
  "futures",
  "once_cell",
+ "serde_json",
  "tokio",
  "tracing",
 ]

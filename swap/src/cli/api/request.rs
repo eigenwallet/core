@@ -1188,9 +1188,18 @@ pub async fn buy_xmr(
             },
             {
                 let wallet = Arc::clone(&bitcoin_wallet_for_closures);
+                let tauri_handle = tauri_handle.clone();
                 move || {
                     let w = wallet.clone();
-                    async move { w.sync().await }
+                    let tauri_handle = tauri_handle.clone();
+                    async move {
+                        w.sync().await?;
+                        match w.balance_split().await {
+                            Ok(balance) => tauri_handle.emit_balance_update_event(balance),
+                            Err(e) => tracing::warn!(error = %format!("{e:#}"), "Failed to read Bitcoin balance after a sync"),
+                        }
+                        Ok(())
+                    }
                 }
             },
             tauri_handle_for_determine,
@@ -1612,15 +1621,27 @@ pub async fn get_current_swap(context: Arc<Context>) -> Result<GetCurrentSwapRes
     Ok(GetCurrentSwapResponse { swap_id })
 }
 
-// TODO: Let this take a refresh interval as an argument
-pub async fn refresh_wallet_task<FMG, TMG, FB, TB, FS, TS>(
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+struct WalletFunds {
+    balance: Option<bitcoin::Amount>,
+    max_lock: Option<(bitcoin::Amount, bitcoin::Amount)>,
+    is_sync_attempted: bool,
+}
+
+#[derive(Debug, Clone, Copy, Default)]
+struct SyncStatus {
+    is_attempted: bool,
+    has_succeeded: bool,
+}
+
+fn refresh_wallet_task<FMG, TMG, FB, TB, FS, TS>(
     max_giveable_fn: FMG,
     balance_fn: FB,
     sync_fn: FS,
-) -> Result<(
+) -> (
     tokio::task::JoinHandle<()>,
-    ::tokio::sync::watch::Receiver<(bitcoin::Amount, bitcoin::Amount, bitcoin::Amount)>,
-)>
+    ::tokio::sync::watch::Receiver<WalletFunds>,
+)
 where
     TMG: Future<Output = Result<(bitcoin::Amount, bitcoin::Amount)>> + Send + 'static,
     FMG: Fn() -> TMG + Send + 'static,
@@ -1629,38 +1650,120 @@ where
     TS: Future<Output = Result<()>> + Send + 'static,
     FS: Fn() -> TS + Send + 'static,
 {
-    let (tx, rx) = ::tokio::sync::watch::channel((
-        bitcoin::Amount::ZERO,
-        bitcoin::Amount::ZERO,
-        bitcoin::Amount::ZERO,
-    ));
+    const REFRESH_INTERVAL: std::time::Duration = std::time::Duration::from_secs(5);
+    const BALANCE_INTERVAL: std::time::Duration = std::time::Duration::from_secs(1);
+
+    let (funds_tx, funds_rx) = ::tokio::sync::watch::channel(WalletFunds::default());
+    let (sync_tx, mut sync_rx) = ::tokio::sync::watch::channel(SyncStatus::default());
 
     let handle = tokio::task::spawn(async move {
-        loop {
-            if let Err(e) = sync_fn().await {
-                tracing::warn!(?e, "Failed to sync Bitcoin wallet in refresh_wallet_task");
+        let funds_tx = &funds_tx;
+
+        let sync_loop = async move {
+            loop {
+                let result = sync_fn().await;
+                if let Err(e) = &result {
+                    tracing::warn!(error = %format!("{e:#}"), "Failed to sync Bitcoin wallet");
+                }
+
+                sync_tx.send_modify(|sync| {
+                    sync.is_attempted = true;
+                    sync.has_succeeded |= result.is_ok();
+                });
+
+                tokio::time::sleep(REFRESH_INTERVAL).await;
             }
+        };
 
-            let balance_result = balance_fn().await;
-            let max_giveable_result = max_giveable_fn().await;
+        let balance_loop = async move {
+            loop {
+                let sync = *sync_rx.borrow_and_update();
 
-            match (&balance_result, &max_giveable_result) {
-                (Ok(balance), Ok((max_giveable, fee))) => {
-                    let _ = tx.send((*balance, *max_giveable, *fee));
+                match balance_fn().await {
+                    Ok(balance) => {
+                        let is_known = balance != bitcoin::Amount::ZERO || sync.has_succeeded;
+                        WalletFunds::publish_balance(
+                            funds_tx,
+                            is_known.then_some(balance),
+                            sync.is_attempted,
+                        );
+                    }
+                    Err(e) => {
+                        tracing::warn!(error = %format!("{e:#}"), "Failed to fetch Bitcoin balance");
+                    }
                 }
-                (Err(e), _) => {
-                    tracing::warn!(?e, "Failed to fetch Bitcoin balance in refresh_wallet_task");
-                }
-                (_, Err(e)) => {
-                    tracing::warn!(?e, "Failed to compute max_giveable in refresh_wallet_task");
+
+                tokio::select! {
+                    _ = sync_rx.changed() => {}
+                    _ = tokio::time::sleep(BALANCE_INTERVAL) => {}
                 }
             }
+        };
 
-            tokio::time::sleep(std::time::Duration::from_secs(5)).await;
-        }
+        let max_lock_loop = async move {
+            let mut funds_rx = funds_tx.subscribe();
+
+            loop {
+                let Some(balance) = funds_rx.borrow_and_update().balance else {
+                    let _ = funds_rx.changed().await;
+                    continue;
+                };
+
+                tokio::select! {
+                    max_lock = max_giveable_fn() => match max_lock {
+                        Ok(max_lock) => WalletFunds::publish_max_lock(funds_tx, balance, max_lock),
+                        Err(e) => {
+                            tracing::warn!(error = %format!("{e:#}"), "Failed to compute max_giveable");
+                        }
+                    },
+                    _ = funds_rx.wait_for(|funds| funds.balance != Some(balance)) => continue,
+                }
+
+                tokio::select! {
+                    _ = funds_rx.wait_for(|funds| funds.balance != Some(balance)) => {}
+                    _ = tokio::time::sleep(REFRESH_INTERVAL) => {}
+                }
+            }
+        };
+
+        tokio::join!(sync_loop, balance_loop, max_lock_loop);
     });
 
-    Ok((handle, rx))
+    (handle, funds_rx)
+}
+
+impl WalletFunds {
+    fn publish_balance(
+        funds_tx: &::tokio::sync::watch::Sender<Self>,
+        balance: Option<bitcoin::Amount>,
+        is_sync_attempted: bool,
+    ) {
+        funds_tx.send_if_modified(|funds| {
+            let new_funds = Self {
+                balance,
+                max_lock: funds.max_lock.filter(|_| funds.balance == balance),
+                is_sync_attempted,
+            };
+            let is_modified = *funds != new_funds;
+            *funds = new_funds;
+            is_modified
+        });
+    }
+
+    fn publish_max_lock(
+        funds_tx: &::tokio::sync::watch::Sender<Self>,
+        balance: bitcoin::Amount,
+        max_lock: (bitcoin::Amount, bitcoin::Amount),
+    ) {
+        funds_tx.send_if_modified(|funds| {
+            if funds.balance != Some(balance) || funds.max_lock == Some(max_lock) {
+                return false;
+            }
+
+            funds.max_lock = Some(max_lock);
+            true
+        });
+    }
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -1692,22 +1795,21 @@ where
     FS: Fn() -> TS + Send + 'static,
 {
     // Start background tasks with watch channels
-    let (wallet_refresh_handle, mut balance_rx): (
-        _,
-        ::tokio::sync::watch::Receiver<(bitcoin::Amount, bitcoin::Amount, bitcoin::Amount)>,
-    ) = refresh_wallet_task(max_giveable_fn, balance, sync).await?;
+    let (wallet_refresh_handle, mut funds_rx) = refresh_wallet_task(max_giveable_fn, balance, sync);
 
     // Get the abort handles to kill the background tasks when we exit the function
     let wallet_refresh_abort_handle = AbortOnDropHandle::new(wallet_refresh_handle);
-
-    let mut pending_approvals = FuturesUnordered::new();
 
     let deposit_address = get_new_address.await?;
 
     loop {
         // Get the latest quotes, balance and max_giveable
-        let quotes = quotes_rx.borrow().clone();
-        let (balance, max_giveable, tx_lock_fee) = *balance_rx.borrow();
+        let quotes = quotes_rx.borrow_and_update().clone();
+        let WalletFunds {
+            balance,
+            max_lock,
+            is_sync_attempted,
+        } = *funds_rx.borrow_and_update();
         let tx_apollo_fee = apollo_fee.as_ref().and_then(|rx| *rx.borrow());
         // Offers stay unselectable until the Apollo fee is known, because the lock amount depends on it.
         let apollo_fee_pending = apollo_fee.is_some() && tx_apollo_fee.is_none();
@@ -1718,8 +1820,8 @@ where
             TauriSwapProgressEvent::WaitingForBtcDeposit {
                 deposit_address: deposit_address.clone(),
                 balance,
-                max_giveable,
-                min_bitcoin_lock_tx_fee: tx_lock_fee,
+                max_giveable: max_lock.map(|(max_giveable, _)| max_giveable),
+                min_bitcoin_lock_tx_fee: max_lock.map(|(_, tx_lock_fee)| tx_lock_fee),
                 apollo_fee: tx_apollo_fee,
                 known_quotes: quotes.clone(),
             },
@@ -1728,9 +1830,10 @@ where
         // Iterate through quotes and find ones that match the balance and max_giveable
         let matching_quotes = quotes
             .iter()
-            .filter(|_| !apollo_fee_pending)
+            .filter(|_| is_sync_attempted && !apollo_fee_pending)
             .filter_map(|quote_with_address| {
                 let quote = &quote_with_address.quote;
+                let (max_giveable, tx_lock_fee) = max_lock?;
 
                 if quote.min_quantity <= max_giveable && quote.max_quantity > bitcoin::Amount::ZERO
                 {
@@ -1742,6 +1845,8 @@ where
                 }
             })
             .collect::<Vec<_>>();
+
+        let mut pending_approvals = FuturesUnordered::new();
 
         // Put approval requests into FuturesUnordered
         for (quote, tx_lock_amount, tx_lock_fee) in matching_quotes {
@@ -1802,15 +1907,9 @@ where
                 }
             }
             // Balance changed - drop all pending approval requests and and re-calculate
-            _ = balance_rx.changed() => {
-                pending_approvals.clear();
-                None
-            }
+            _ = funds_rx.changed() => None,
             // Quotes changed - drop all pending approval requests and re-calculate
-            _ = quotes_rx.changed() => {
-                pending_approvals.clear();
-                None
-            }
+            _ = quotes_rx.changed() => None,
         };
 
         // If user accepted an offer, return it to start the swap
@@ -1819,6 +1918,8 @@ where
 
             return Ok((multiaddr, peer_id, quote, tx_lock_amount, tx_lock_fee));
         }
+
+        drop(pending_approvals);
 
         tokio::time::sleep(std::time::Duration::from_millis(10)).await;
     }
@@ -2092,3 +2193,6 @@ impl Request for RefreshP2PArgs {
         Ok(RefreshP2PResponse {})
     }
 }
+
+#[cfg(test)]
+mod tests;

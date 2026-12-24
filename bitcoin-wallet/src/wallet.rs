@@ -2128,6 +2128,8 @@ where
             Err(e) => Err(e)
         }.context("Failed to build transaction to figure out max giveable")?;
 
+        drop(wallet);
+
         // Estimate the fee rate using our real fee rate estimation
         let fee = self.estimate_fee(dummy_weight, dummy_max_giveable).await?;
 
@@ -4281,6 +4283,43 @@ mod apollo_builder_tests {
             )
             .await?;
         assert_eq!(psbt.fee()?, fee);
+        Ok(())
+    }
+
+    struct HangingFeeRate;
+
+    impl EstimateFeeRate for HangingFeeRate {
+        async fn estimate_feerate(&self, _target_block: u32) -> Result<FeeRate> {
+            std::future::pending().await
+        }
+
+        async fn min_relay_fee(&self) -> Result<FeeRate> {
+            std::future::pending().await
+        }
+    }
+
+    #[tokio::test]
+    async fn hanging_fee_estimate_does_not_block_the_balance() -> Result<()> {
+        let funded = TestWalletBuilder::new(100_000).build().await;
+        let wallet = Wallet {
+            wallet: funded.wallet,
+            persister: funded.persister,
+            electrum_client: Arc::new(HangingFeeRate),
+            cached_electrum_fee_estimator: Arc::new(CachedFeeEstimator::new(HangingFeeRate)),
+            cached_mempool_fee_estimator: Arc::new(None),
+            network: funded.network,
+            finality_confirmations: funded.finality_confirmations,
+            target_block: funded.target_block,
+            xprivkey: funded.xprivkey,
+            tauri_handle: None,
+            unspendable: funded.unspendable,
+        };
+
+        let mut max_giveable = Box::pin(wallet.max_giveable(34, None));
+        assert!(futures::poll!(&mut max_giveable).is_pending());
+
+        let balance = tokio::time::timeout(Duration::from_secs(5), wallet.balance()).await??;
+        assert_eq!(balance, Amount::from_sat(100_000));
         Ok(())
     }
 }

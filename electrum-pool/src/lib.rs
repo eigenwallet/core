@@ -727,13 +727,17 @@ impl<T> From<MultiError> for Result<T, Error> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use bdk_electrum::electrum_client::Batch;
+    use bdk_electrum::electrum_client::raw_client::{ElectrumPlaintextStream, RawClient};
     use bitcoin::hashes::Hash;
     use bitcoin::{
         Amount, OutPoint, ScriptBuf, Sequence, TxIn, TxOut, Witness, absolute::LockTime,
         transaction::Version,
     };
-    use std::sync::Mutex as StdMutex;
+    use std::io::{BufRead, BufReader, Write};
+    use std::net::TcpListener;
     use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::{Barrier, Mutex as StdMutex, mpsc};
 
     /// Mock client for testing
     #[derive(Debug)]
@@ -1373,5 +1377,94 @@ mod tests {
         // (first) node is not awaited
         assert_eq!(results.len(), 2);
         assert!(start.elapsed() < Duration::from_millis(500));
+    }
+
+    fn client_of_reversing_server(group: usize) -> Arc<RawClient<ElectrumPlaintextStream>> {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+
+        std::thread::spawn(move || {
+            let (stream, _) = listener.accept().unwrap();
+            let mut writer = stream.try_clone().unwrap();
+            let mut requests = Vec::new();
+
+            for line in BufReader::new(stream).lines() {
+                requests.push(line.unwrap());
+                if requests.len() < group {
+                    continue;
+                }
+                for request in requests.drain(..).rev() {
+                    let request: serde_json::Value = serde_json::from_str(&request).unwrap();
+                    let response = match request["method"].as_str() {
+                        Some("server.ping") => {
+                            serde_json::json!({ "id": request["id"], "result": null, "error": null })
+                        }
+                        _ => serde_json::json!({ "id": request["id"], "error": "unknown method" }),
+                    };
+                    writer.write_all(format!("{response}\n").as_bytes()).unwrap();
+                }
+            }
+        });
+
+        Arc::new(RawClient::new(addr, None).unwrap())
+    }
+
+    #[test]
+    fn concurrent_calls_on_one_client_all_return() {
+        const THREADS: usize = 4;
+        const ROUNDS: usize = 1_000;
+
+        let client = client_of_reversing_server(1);
+        let round_start = Arc::new(Barrier::new(THREADS));
+        let (returned, returns) = mpsc::channel();
+        for _ in 0..THREADS {
+            let (client, round_start, returned) =
+                (client.clone(), round_start.clone(), returned.clone());
+            std::thread::spawn(move || {
+                for _ in 0..ROUNDS {
+                    round_start.wait();
+                    client.ping().unwrap();
+                    returned.send(()).unwrap();
+                }
+            });
+        }
+
+        for _ in 0..THREADS * ROUNDS {
+            returns
+                .recv_timeout(Duration::from_secs(5))
+                .expect("a call did not return");
+        }
+    }
+
+    #[test]
+    fn batch_with_responses_out_of_order_returns() {
+        const REQUESTS: usize = 64;
+
+        let client = client_of_reversing_server(2);
+        let (returned, returns) = mpsc::channel();
+        std::thread::spawn(move || {
+            let mut batch = Batch::default();
+            for _ in 0..REQUESTS {
+                batch.raw("server.ping".to_string(), vec![]);
+            }
+            returned.send(client.batch_call(&batch).unwrap().len())
+        });
+
+        let responses = returns
+            .recv_timeout(Duration::from_secs(5))
+            .expect("the batch did not return");
+        assert_eq!(responses, REQUESTS);
+    }
+
+    #[test]
+    fn error_that_arrives_before_another_response_is_returned() {
+        let client = client_of_reversing_server(2);
+        let mut batch = Batch::default();
+        batch.raw("server.ping".to_string(), vec![]);
+        batch.raw("unknown".to_string(), vec![]);
+
+        let result = client.batch_call(&batch);
+
+        assert!(matches!(result, Err(Error::Protocol(_))), "{result:?}");
     }
 }

@@ -54,13 +54,31 @@ function getRefundPercentage(policy: RefundPolicyWire): number {
   return policy.content.anti_spam_deposit_ratio * 100;
 }
 
+function getUnselectableReason(
+  quote: BidQuote,
+  requestId: string | undefined,
+  maxGiveable: number | null | undefined,
+): string | null {
+  if (maxGiveable == null) {
+    return "Still checking how much Bitcoin you can swap";
+  }
+
+  if (maxGiveable < quote.min_quantity) {
+    return "You don't have enough Bitcoin to swap with this maker";
+  }
+
+  return requestId == null ? "This offer is not ready yet" : null;
+}
+
 export default function MakerOfferItem({
   quoteWithAddress,
   requestId,
+  maxGiveable,
   showAsPriority = true,
 }: {
   requestId?: string;
   quoteWithAddress: QuoteWithAddress;
+  maxGiveable: number | null | undefined;
   /** When false, render as a regular card even if this peer is a priority maker. */
   showAsPriority?: boolean;
 }) {
@@ -69,6 +87,11 @@ export default function MakerOfferItem({
   const isTooOld = isMakerVersionTooOld(version);
   const priorityMaker = showAsPriority && isPriorityMaker(peer_id);
   const resolveSelectMakerApproval = useResolveSelectMakerApproval();
+  const unselectableReason = getUnselectableReason(
+    quote,
+    requestId,
+    maxGiveable,
+  );
 
   return (
     <Paper
@@ -138,12 +161,8 @@ export default function MakerOfferItem({
             resolveSelectMakerApproval(peer_id, requestId, quote)
           }
           displayErrorSnackbar
-          disabled={!requestId}
-          tooltipTitle={
-            requestId == null
-              ? "You don't have enough Bitcoin to swap with this maker"
-              : null
-          }
+          disabled={unselectableReason != null}
+          tooltipTitle={unselectableReason}
           sx={
             priorityMaker
               ? {

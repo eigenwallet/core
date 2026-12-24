@@ -67,7 +67,7 @@ export default function PromiseInvokeButton<T>({
         console.error(err);
 
         if (displayErrorSnackbar) {
-          enqueueSnackbar(err as string, {
+          enqueueSnackbar(err instanceof Error ? err.message : (err as string), {
             autoHideDuration: 60 * 1000,
             variant: "error",
           });
