@@ -123,6 +123,8 @@ jsonrpc_client = { git = "https://github.com/delta1/rust-jsonrpc-client.git", re
 # Force up to date version of crunchy that fixes linux->windows cross compilation
 crunchy = { git = "https://github.com/eira-fransham/crunchy", rev = "ba7b86cea6ba89ccfc72ccb24cc4a4ac6d9c6272" }
 
+electrum-client = { git = "https://github.com/eigenwallet/rust-electrum-client", rev = "c9b4dde1e71de77837cbdb9637d012e1122abd05" }
+
 [workspace.lints]
 rust.unused_crate_dependencies = "warn"
 # prevents accidental infinite recursion when implementing a trait method by calling a method with the same name

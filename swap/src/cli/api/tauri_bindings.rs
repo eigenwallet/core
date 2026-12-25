@@ -1111,13 +1111,12 @@ pub enum TauriSwapProgressEvent {
     WaitingForBtcDeposit {
         #[typeshare(serialized_as = "string")]
         deposit_address: bitcoin::Address,
-        #[typeshare(serialized_as = "number")]
-        balance: bitcoin::Amount,
-        /// The balance without the fees below
-        #[typeshare(serialized_as = "number")]
-        max_giveable: bitcoin::Amount,
-        #[typeshare(serialized_as = "number")]
-        min_bitcoin_lock_tx_fee: bitcoin::Amount,
+        #[typeshare(serialized_as = "Option<number>")]
+        balance: Option<bitcoin::Amount>,
+        #[typeshare(serialized_as = "Option<number>")]
+        max_giveable: Option<bitcoin::Amount>,
+        #[typeshare(serialized_as = "Option<number>")]
+        min_bitcoin_lock_tx_fee: Option<bitcoin::Amount>,
         /// The Apollo transaction fee.
         /// `None` means no Apollo for the swap.
         #[typeshare(serialized_as = "Option<number>")]

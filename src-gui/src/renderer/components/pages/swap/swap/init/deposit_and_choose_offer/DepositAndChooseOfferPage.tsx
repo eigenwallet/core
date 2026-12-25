@@ -1,6 +1,7 @@
 import {
   Typography,
   Box,
+  CircularProgress,
   Paper,
   Divider,
   Pagination,
@@ -12,15 +13,22 @@ import {
 } from "@mui/material";
 import SortIcon from "@mui/icons-material/Sort";
 import CheckIcon from "@mui/icons-material/Check";
+import RefreshIcon from "@mui/icons-material/Refresh";
+import PromiseInvokeButton from "renderer/components/PromiseInvokeButton";
+import { syncBitcoinBalance } from "renderer/rpc";
 import ActionableMonospaceTextBox from "renderer/components/other/ActionableMonospaceTextBox";
 import MakerOfferItem from "./MakerOfferItem";
 import MakerDiscoveryStatus from "./MakerDiscoveryStatus";
-import { TauriSwapProgressEventContent } from "models/tauriModelExt";
+import {
+  isContextWithBitcoinWallet,
+  TauriSwapProgressEventContent,
+} from "models/tauriModelExt";
 import { SatsAmount } from "renderer/components/other/Units";
 import OnChainStorageFeeLabel from "renderer/components/other/OnChainStorageFeeLabel";
 import { useEffect, useState } from "react";
 import { OfferSortMode } from "utils/sortUtils";
 import { useCachedMakerOffers } from "./useCachedMakerOffers";
+import { useSettings } from "store/hooks";
 
 const SORT_OPTIONS: { value: OfferSortMode; label: string }[] = [
   { value: "large", label: "Large swaps" },
@@ -40,6 +48,8 @@ export default function DepositAndChooseOfferPage({
   const [sortMode, setSortMode] = useState<OfferSortMode>("cheapest");
   const [sortAnchorEl, setSortAnchorEl] = useState<null | HTMLElement>(null);
   const offersPerPage = 3;
+  const isApolloEnabled = useSettings((s) => s.enableApolloV2);
+  const isApolloFeePending = isApolloEnabled && max_giveable == null;
 
   const makerOffers = useCachedMakerOffers(
     known_quotes,
@@ -82,20 +92,33 @@ export default function DepositAndChooseOfferPage({
       >
         <Box sx={{ flexGrow: 1, flexShrink: 0, minWidth: "12em" }}>
           <Typography variant="body1">Bitcoin Balance</Typography>
-          <Typography variant="h5">
-            <SatsAmount amount={balance} />
-          </Typography>
+          <Box sx={{ display: "flex", alignItems: "center", gap: 0.5 }}>
+            <Typography variant="h5">
+              <SatsAmountOrSpinner amount={balance} />
+            </Typography>
+            <PromiseInvokeButton
+              isIconButton
+              onInvoke={syncBitcoinBalance}
+              displayErrorSnackbar
+              contextRequirement={isContextWithBitcoinWallet}
+              tooltipTitle="Refresh balance"
+              aria-label="Refresh balance"
+            >
+              <RefreshIcon />
+            </PromiseInvokeButton>
+          </Box>
           <Box sx={{ mt: 0.5 }}>
             <Typography variant="body2" color="text.secondary">
-              Network fee: <SatsAmount amount={min_bitcoin_lock_tx_fee} />
+              Network fee:{" "}
+              <SatsAmountOrSpinner amount={min_bitcoin_lock_tx_fee} />
             </Typography>
-            {apollo_fee != null && (
+            {(apollo_fee != null || isApolloFeePending) && (
               <Typography variant="body2" color="text.secondary">
-                <OnChainStorageFeeLabel />: <SatsAmount amount={apollo_fee} />
+                <OnChainStorageFeeLabel />: <SatsAmountOrSpinner amount={apollo_fee} />
               </Typography>
             )}
             <Typography variant="body2">
-              Available to swap: <SatsAmount amount={max_giveable} />
+              Available to swap: <SatsAmountOrSpinner amount={max_giveable} />
             </Typography>
           </Box>
         </Box>
@@ -219,6 +242,7 @@ export default function DepositAndChooseOfferPage({
                       key={quote.isDuplicate ? `${peerId}-dup` : peerId}
                       quoteWithAddress={quote.quote_with_address}
                       requestId={quote.approval?.request_id}
+                      maxGiveable={max_giveable}
                       showAsPriority={!quote.isDuplicate}
                     />
                   );
@@ -253,4 +277,12 @@ export default function DepositAndChooseOfferPage({
       </Box>
     </Box>
   );
+}
+
+function SatsAmountOrSpinner({ amount }: { amount: number | null | undefined }) {
+  if (amount == null) {
+    return <CircularProgress size="0.8em" color="inherit" />;
+  }
+
+  return <SatsAmount amount={amount} />;
 }

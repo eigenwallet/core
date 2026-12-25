@@ -146,9 +146,13 @@ async function fetchBitcoinBalance(forceRefresh: boolean) {
   store.dispatch(setBitcoinBalance(response));
 }
 
+export async function syncBitcoinBalance() {
+  await fetchBitcoinBalance(true);
+}
+
 export async function checkBitcoinBalance() {
   if (!isSyncingBitcoinWallet()) {
-    await fetchBitcoinBalance(true);
+    await syncBitcoinBalance();
     return;
   }
 

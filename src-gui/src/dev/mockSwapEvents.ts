@@ -167,8 +167,15 @@ const baseScenario: TauriSwapProgressEvent[] = [
     type: "WaitingForBtcDeposit",
     content: {
       deposit_address: MOCK_BTC_DEPOSIT_ADDRESS,
-      balance: 0,
-      max_giveable: 0,
+      known_quotes: MOCK_KNOWN_QUOTES,
+    },
+  },
+  {
+    type: "WaitingForBtcDeposit",
+    content: {
+      deposit_address: MOCK_BTC_DEPOSIT_ADDRESS,
+      balance: 50_002_500,
+      max_giveable: 50_000_000,
       min_bitcoin_lock_tx_fee: 1000,
       apollo_fee: 1500,
       known_quotes: MOCK_KNOWN_QUOTES,
