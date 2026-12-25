@@ -2033,7 +2033,7 @@ impl CheckElectrumNodeArgs {
 }
 
 #[typeshare]
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Serialize, Deserialize)]
 pub struct ResolveApprovalArgs {
     pub request_id: String,
     #[typeshare(serialized_as = "object")]
@@ -2139,7 +2139,7 @@ impl Request for GetMoneroSeedArgs {
 }
 
 #[typeshare]
-#[derive(Serialize, Deserialize, Debug)]
+#[derive(Serialize, Deserialize)]
 pub struct GetPendingApprovalsResponse {
     pub approvals: Vec<crate::cli::api::tauri_bindings::ApprovalRequest>,
 }
