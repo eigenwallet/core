@@ -147,7 +147,7 @@ pub struct PasswordRequestDetails {
 }
 
 #[typeshare]
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 #[serde(tag = "type", content = "content")]
 pub enum SeedChoice {
     RandomSeed {
@@ -186,7 +186,7 @@ pub struct SeedSelectionDetails {
 /// Seed phrase of a freshly created wallet, shown once so the user can back
 /// it up before startup continues.
 #[typeshare]
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 pub struct SeedBackupDetails {
     pub seed: String,
     #[typeshare(serialized_as = "number")]
@@ -194,7 +194,7 @@ pub struct SeedBackupDetails {
 }
 
 #[typeshare]
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 pub struct ApprovalRequest {
     request: ApprovalRequestType,
     request_status: RequestStatus,
@@ -203,7 +203,7 @@ pub struct ApprovalRequest {
 }
 
 #[typeshare]
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 #[serde(tag = "type", content = "content")]
 pub enum ApprovalRequestType {
     /// Request approval before locking Bitcoin.
@@ -226,7 +226,7 @@ pub enum ApprovalRequestType {
 }
 
 #[typeshare]
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Display, Clone, Serialize, Deserialize)]
 #[serde(tag = "state", content = "content")]
 pub enum RequestStatus {
     Pending {
@@ -304,7 +304,7 @@ impl TauriHandle {
 
     /// Helper to emit a approval event via the unified event name
     fn emit_approval(&self, event: ApprovalRequest) {
-        tracing::debug!(?event, "Emitting approval event");
+        tracing::debug!(request_id = %event.request_id, status = %event.request_status, %event, "Emitting approval event");
         self.emit_unified_event(TauriEvent::Approval(event))
     }
 
