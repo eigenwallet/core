@@ -130,9 +130,6 @@ pub mod ffi {
         /// Store the wallet state.
         fn store(self: Pin<&mut Wallet>, path: &CxxString) -> Result<bool>;
 
-        /// Check whether a wallet exists at the given path.
-        fn walletExists(self: Pin<&mut WalletManager>, path: &CxxString) -> Result<bool>;
-
         /// Verify the password for a wallet at the given path.
         fn verifyWalletPassword(
             self: &WalletManager,
