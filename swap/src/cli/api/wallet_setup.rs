@@ -216,7 +216,7 @@ pub(super) async fn open_monero_wallet(
                             // the chooser.
                             None => Ok(SetupFlow::ChooseSeed(None)),
                             // Open existing wallet with verified password
-                            Some(password) => monero::Wallet::open_or_create_with_password(
+                            Some(password) => monero::Wallet::open_with_password(
                                 wallet_path.clone(),
                                 password,
                                 daemon.clone(),

@@ -507,6 +507,28 @@ impl WalletHandle {
         Ok(handle)
     }
 
+    pub async fn open_with_password(
+        path: String,
+        password: impl Into<Option<String>>,
+        daemon: Daemon,
+        network: monero_address::Network,
+        background_sync: bool,
+    ) -> anyhow::Result<Self> {
+        let password: Option<String> = password.into();
+
+        Self::open_with(path.clone(), daemon.clone(), move |manager| {
+            manager.open_wallet(
+                &path,
+                password.as_ref(),
+                network,
+                background_sync,
+                daemon,
+                Box::new(TraceListener::new(path.clone())),
+            )
+        })
+        .await
+    }
+
     /// Opens an existing wallet or creates a new one with the specified password.
     /// Uses password-based encryption for the wallet file.
     /// If no password is provided, the wallet will be unencrypted.
@@ -567,12 +589,13 @@ impl WalletHandle {
 
         Self::open_with(path.clone(), daemon.clone(), move |manager| {
             if manager.wallet_exists(&path)? {
-                manager.open_or_create_wallet(
+                manager.open_wallet(
                     &path,
                     password.as_ref(),
                     network,
                     background_sync,
                     daemon.clone(),
+                    Box::new(TraceListener::new(path.clone())),
                 )
             } else {
                 manager.recover_wallet(
@@ -1242,8 +1265,7 @@ impl WalletHandle {
     pub fn verify_wallet_password(path: String, password: String) -> anyhow::Result<bool> {
         use std::sync::mpsc;
 
-        // Get the keys file path from the wallet path (simply append .keys to the path)
-        let keys_file_path = format!("{}.keys", path);
+        let keys_file_path = WalletManager::keys_file_path(&path);
 
         let (sender, receiver) = mpsc::channel();
 
@@ -1434,6 +1456,14 @@ impl Wallet {
 impl WalletManager {
     /// For now we don't support custom difficulty
     const DEFAULT_KDF_ROUNDS: u64 = 1;
+
+    fn keys_file_path(path: &str) -> String {
+        if path.ends_with(".keys") {
+            return path.to_owned();
+        }
+
+        format!("{path}.keys")
+    }
 
     fn ensure_wallet_parent_directory_exists(path: &str) -> Result<()> {
         let Some(directory) = std::path::Path::new(path).parent() else {
@@ -1712,14 +1742,12 @@ impl WalletManager {
     }
 
     /// Check if a wallet exists at the given path.
-    pub fn wallet_exists(&mut self, path: &str) -> anyhow::Result<bool> {
+    pub fn wallet_exists(&self, path: &str) -> anyhow::Result<bool> {
         tracing::debug!(%path, "Checking if wallet exists");
 
-        let_cxx_string!(path = path);
-        self.inner
-            .pinned()
-            .walletExists(&path)
-            .context("Failed to check if wallet exists: FFI call failed with exception")
+        std::path::Path::new(&Self::keys_file_path(path))
+            .try_exists()
+            .with_context(|| format!("Failed to check if wallet `{path}` exists"))
     }
 
     /// Verify the password for a wallet at the given path.

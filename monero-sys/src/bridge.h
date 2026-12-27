@@ -2,6 +2,12 @@
 
 #include <memory>
 
+#ifdef _WIN32
+#include <codecvt>
+#include <locale>
+#include <boost/filesystem/path.hpp>
+#endif
+
 #include "../monero/src/wallet/api/wallet2_api.h"
 #include "../monero/src/wallet/api/wallet_manager.h"
 #include "../monero/src/wallet/api/wallet.h"
@@ -37,12 +43,22 @@ namespace Monero
 {
     using ConnectionStatus = Wallet::ConnectionStatus;
 
+    inline void useUtf8Paths()
+    {
+#ifdef _WIN32
+        static const std::locale previous = boost::filesystem::path::imbue(
+            std::locale(std::locale::classic(), new std::codecvt_utf8_utf16<wchar_t>));
+#endif
+    }
+
     /**
      * CXX doesn't support static methods as yet, so we define free functions here that simply
      * call the appropriate static methods.
      */
     inline WalletManager *getWalletManager()
     {
+        useUtf8Paths();
+
         // This causes the wallet start logging.
         // This is useful for debugging.
         // We enable the maximum log level since we capture
