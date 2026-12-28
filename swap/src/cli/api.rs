@@ -996,8 +996,11 @@ mod builder {
                     Some(EventLoopState::new(event_loop_handle, event_loop_task));
             }
 
-            // Wait for Tor client to fully bootstrap
-            bootstrap_tor_client_task.await?;
+            if self.tauri_handle.is_some() {
+                drop(bootstrap_tor_client_task.detach());
+            } else {
+                bootstrap_tor_client_task.await?;
+            }
 
             Ok(())
         }
