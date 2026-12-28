@@ -434,7 +434,7 @@ impl WalletHandle {
     /// Common implementation used by all `open_*` helpers.
     /// Spawns a dedicated wallet thread. Gets the WalletManager. Calls the wallet_op closure with the WalletManager.
     /// The wallet_op closure determines which specific WalletManager method is called to create the wallet.
-    async fn open_with<F>(path: String, daemon: Daemon, wallet_op: F) -> anyhow::Result<Self>
+    async fn open_with<F>(path: String, wallet_op: F) -> anyhow::Result<Self>
     where
         F: FnOnce(&mut WalletManager) -> anyhow::Result<FfiWallet> + Send + 'static,
     {
@@ -461,7 +461,7 @@ impl WalletHandle {
 
                 // Get the WalletManager
                 // If we fail, send the error through the oneshot channel
-                let mut manager = match WalletManager::new(daemon.clone(), &wallet_name) {
+                let mut manager = match WalletManager::new(&wallet_name) {
                     Ok(m) => m,
                     Err(e) => {
                         let _ = tx.send(Err(e.context("failed to create wallet manager")));
@@ -541,7 +541,7 @@ impl WalletHandle {
     ) -> anyhow::Result<Self> {
         let password: Option<String> = password.into();
 
-        Self::open_with(path.clone(), daemon.clone(), move |manager| {
+        Self::open_with(path.clone(), move |manager| {
             manager.open_or_create_wallet(
                 &path,
                 password.as_ref(),
@@ -587,7 +587,7 @@ impl WalletHandle {
     ) -> anyhow::Result<Self> {
         let password = password.into();
 
-        Self::open_with(path.clone(), daemon.clone(), move |manager| {
+        Self::open_with(path.clone(), move |manager| {
             if manager.wallet_exists(&path)? {
                 manager.open_wallet(
                     &path,
@@ -627,7 +627,7 @@ impl WalletHandle {
         background_sync: bool,
         daemon: Daemon,
     ) -> anyhow::Result<Self> {
-        Self::open_with(path.clone(), daemon.clone(), move |manager| {
+        Self::open_with(path.clone(), move |manager| {
             manager.open_or_create_wallet_from_keys(
                 &path,
                 password.as_deref(),
@@ -1277,16 +1277,7 @@ impl WalletHandle {
                 .unwrap_or_else(|| "wallet".to_string());
 
             let result = (|| -> anyhow::Result<bool> {
-                let mut manager = WalletManager::new(
-                    // Dummy daemon address
-                    Daemon {
-                        hostname: "localhost".to_string(),
-                        port: 18081,
-                        ssl: false,
-                    },
-                    &wallet_name,
-                )?;
-
+                let mut manager = WalletManager::new(&wallet_name)?;
                 manager.verify_wallet_password(&keys_file_path, &password)
             })();
 
@@ -1478,25 +1469,16 @@ impl WalletManager {
         })
     }
 
-    /// Get the wallet manager instance.
-    /// You can optionally pass a daemon with which the wallet manager and
-    /// all wallets opened by the manager will connect.
-    pub fn new(daemon: Daemon, span_name: &str) -> anyhow::Result<Self> {
+    fn new(span_name: &str) -> anyhow::Result<Self> {
         let log_guard = LogCallbackGuard::acquire(span_name)?;
 
         let manager = ffi::getWalletManager()
             .context("Couldn't get wallet manager: FFi call failed with exception")?;
 
-        let mut manager = Self {
+        Ok(Self {
             inner: RawWalletManager::new(manager),
             _log_guard: log_guard,
-        };
-
-        manager
-            .set_daemon_address(&daemon)
-            .context("Couldn't set daemon address")?;
-
-        Ok(manager)
+        })
     }
 
     /// Create a new wallet, or open if it already exists.
@@ -1726,19 +1708,6 @@ impl WalletManager {
         wallet.add_listener(listener);
 
         Ok(wallet)
-    }
-
-    /// Set the address of the remote node ("daemon").
-    fn set_daemon_address(&mut self, daemon: &Daemon) -> anyhow::Result<()> {
-        let address = format!("{}:{}", daemon.hostname, daemon.port);
-        tracing::debug!(%address, "Updating wallet manager's remote node");
-
-        let_cxx_string!(address = address);
-
-        self.inner
-            .pinned()
-            .setDaemonAddress(&address)
-            .context("Failed to set daemon address: FFI call failed with exception")
     }
 
     /// Check if a wallet exists at the given path.

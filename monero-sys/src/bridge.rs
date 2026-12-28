@@ -139,9 +139,6 @@ pub mod ffi {
             kdf_rounds: u64,
         ) -> Result<bool>;
 
-        /// Set the address of the remote node ("daemon").
-        fn setDaemonAddress(self: Pin<&mut WalletManager>, address: &CxxString) -> Result<()>;
-
         /// Get the path of the wallet.
         fn walletPath(wallet: &Wallet) -> Result<UniquePtr<CxxString>>;
 
