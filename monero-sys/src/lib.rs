@@ -516,7 +516,7 @@ impl WalletHandle {
     ) -> anyhow::Result<Self> {
         let password: Option<String> = password.into();
 
-        Self::open_with(path.clone(), daemon.clone(), move |manager| {
+        Self::open_with(path.clone(), move |manager| {
             manager.open_wallet(
                 &path,
                 password.as_ref(),
