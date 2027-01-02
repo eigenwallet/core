@@ -6,7 +6,6 @@ use monero_rpc_pool::{
     create_app_with_receiver,
     database::{network_to_string, parse_network},
 };
-use reqwest;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::{Duration, Instant};

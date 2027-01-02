@@ -45,7 +45,7 @@ pub async fn punish(
         | AliceState::BtcLockTransactionSeen { .. }
         | AliceState::BtcLocked { .. }
         | AliceState::XmrReadyToLock { .. }
-        | AliceState::BtcRedeemed { .. }
+        | AliceState::BtcRedeemed
         | AliceState::XmrRefundTxConstructed { .. }
         | AliceState::XmrRefundTxPublished { .. }
         | AliceState::XmrRefunded { .. }

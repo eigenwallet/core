@@ -134,10 +134,10 @@ pub fn run() {
                 // TODO: fix that
                 let state = app.state::<State>();
                 let lock = state.context_lock.try_lock();
-                if let Ok(_) = lock {
-                    if let Err(e) = state.context().cleanup() {
-                        println!("Failed to cleanup context: {}", e);
-                    }
+                if let Ok(_) = lock
+                    && let Err(e) = state.context().cleanup()
+                {
+                    println!("Failed to cleanup context: {}", e);
                 }
             }
             _ => {}

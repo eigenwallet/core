@@ -17,11 +17,11 @@ pub async fn warn_if_outdated(current_version: &str) -> anyhow::Result<()> {
     let response = reqwest::get(LATEST_RELEASE_URL).await?;
     let download_url = response.url();
 
-    let segments = download_url
+    let mut segments = download_url
         .path_segments()
         .ok_or_else(|| anyhow!("Cannot split Github release URL into segments"))?;
     let latest_version = segments
-        .last()
+        .next_back()
         .ok_or_else(|| anyhow!("Cannot extract latest version from Github release URL"))?;
 
     if current_version != latest_version {

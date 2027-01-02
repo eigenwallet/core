@@ -1,3 +1,4 @@
+use std::collections::hash_map::Entry;
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::task::{Context, Poll};
@@ -15,6 +16,7 @@ use libp2p::{
 
 /// Used inside of a Behaviour to track connections to peers
 // TODO: Add a method to register a async waker for changes
+#[derive(Default)]
 pub struct ConnectionTracker {
     connections: HashMap<PeerId, HashSet<ConnectionId>>,
     inflight_dials: HashMap<PeerId, HashSet<ConnectionId>>,
@@ -56,16 +58,15 @@ impl ConnectionTracker {
             FromSwarm::ConnectionEstablished(connection_established) => {
                 self.connections
                     .entry(connection_established.peer_id)
-                    .or_insert_with(HashSet::new)
+                    .or_default()
                     .insert(connection_established.connection_id);
 
                 // This dial attempts is no longer inflight because it has been established
                 if let Some(inflight_dials) =
                     self.inflight_dials.get_mut(&connection_established.peer_id)
+                    && inflight_dials.remove(&connection_established.connection_id)
                 {
-                    if inflight_dials.remove(&connection_established.connection_id) {
-                        return Some(connection_established.peer_id);
-                    }
+                    return Some(connection_established.peer_id);
                 }
             }
             FromSwarm::ConnectionClosed(connection_closed) => {
@@ -79,12 +80,11 @@ impl ConnectionTracker {
             }
             FromSwarm::DialFailure(dial_failure) => {
                 // This dial attempts is no longer inflight because it has failed
-                if let Some(peer_id) = dial_failure.peer_id {
-                    if let Some(inflight_dials) = self.inflight_dials.get_mut(&peer_id) {
-                        if inflight_dials.remove(&dial_failure.connection_id) {
-                            return Some(peer_id);
-                        }
-                    }
+                if let Some(peer_id) = dial_failure.peer_id
+                    && let Some(inflight_dials) = self.inflight_dials.get_mut(&peer_id)
+                    && inflight_dials.remove(&dial_failure.connection_id)
+                {
+                    return Some(peer_id);
                 }
             }
             _ => {}
@@ -99,15 +99,14 @@ impl ConnectionTracker {
         connection_id: ConnectionId,
         maybe_peer: Option<PeerId>,
     ) -> Option<PeerId> {
-        if let Some(peer_id) = maybe_peer {
-            if self
+        if let Some(peer_id) = maybe_peer
+            && self
                 .inflight_dials
                 .entry(peer_id)
-                .or_insert_with(HashSet::new)
+                .or_default()
                 .insert(connection_id)
-            {
-                return Some(peer_id);
-            }
+        {
+            return Some(peer_id);
         }
 
         None
@@ -171,6 +170,7 @@ impl BackoffTracker {
 
 /// Used inside of a Behaviour to track the last successful address for a peer
 /// TODO: Track success/failure rates for each address
+#[derive(Default)]
 pub struct AddressTracker {
     addresses: HashMap<PeerId, Multiaddr>,
 }
@@ -202,14 +202,10 @@ impl AddressTracker {
             }
             FromSwarm::NewExternalAddrOfPeer(new_external_addr_of_peer) => {
                 // If we have never successfully connected to any address of the peer, we record the first announced address
-                if !self
-                    .addresses
-                    .contains_key(&new_external_addr_of_peer.peer_id)
+                if let Entry::Vacant(entry) =
+                    self.addresses.entry(new_external_addr_of_peer.peer_id)
                 {
-                    self.addresses.insert(
-                        new_external_addr_of_peer.peer_id,
-                        new_external_addr_of_peer.addr.clone(),
-                    );
+                    entry.insert(new_external_addr_of_peer.addr.clone());
 
                     // Always return the peer id because the entry was previously empty
                     return Some(new_external_addr_of_peer.peer_id);
@@ -231,6 +227,7 @@ impl AddressTracker {
 }
 
 /// A simple trigger that can be activated and polled in a stream-like fashion.
+#[derive(Default)]
 pub struct Trigger {
     triggered: AtomicBool,
     waker: AtomicWaker,

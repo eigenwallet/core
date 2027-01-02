@@ -640,12 +640,9 @@ mod builder {
                 let tauri_handle = self.tauri_handle.clone();
                 async move {
                     let unbootstrapped_tor_client = if self.tor {
-                        match create_tor_client(&base_data_dir, self.enable_tor_pow).await.inspect_err(|err| {
+                        create_tor_client(base_data_dir, self.enable_tor_pow).await.inspect_err(|err| {
                             tracing::warn!(%err, "Failed to create Tor client. We will continue without Tor");
-                        }) {
-                            Ok(client) => Some(client),
-                            Err(_) => None,
-                        }
+                        }).ok()
                     } else {
                         tracing::warn!("Internal Tor client not enabled, skipping initialization");
                         None
@@ -914,16 +911,16 @@ mod builder {
             }
 
             // If we have a bitcoin wallet and a tauri handle, we start a background task
-            if let Some(wallet) = bitcoin_wallet.clone() {
-                if self.tauri_handle.is_some() {
-                    let watcher = Watcher::new(
-                        wallet,
-                        db.clone(),
-                        self.tauri_handle.clone(),
-                        context.swap_lock.clone(),
-                    );
-                    tokio::spawn(watcher.run());
-                }
+            if let Some(wallet) = bitcoin_wallet.clone()
+                && self.tauri_handle.is_some()
+            {
+                let watcher = Watcher::new(
+                    wallet,
+                    db.clone(),
+                    self.tauri_handle.clone(),
+                    context.swap_lock.clone(),
+                );
+                tokio::spawn(watcher.run());
             }
 
             // Initialize persistent EventLoop
@@ -1070,7 +1067,7 @@ pub mod eigenwallet_data {
     use super::*;
 
     pub fn new(testnet: bool) -> Result<PathBuf> {
-        Ok(system_data_dir_eigenwallet(testnet)?)
+        system_data_dir_eigenwallet(testnet)
     }
 }
 

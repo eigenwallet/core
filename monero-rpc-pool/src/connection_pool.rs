@@ -46,6 +46,7 @@ pub type HttpSender = hyper::client::conn::http1::SendRequest<Body>;
 /// Connection pool.
 #[derive(Clone, Default)]
 pub struct ConnectionPool {
+    #[allow(clippy::type_complexity)]
     inner: Arc<RwLock<HashMap<StreamKey, Arc<RwLock<Vec<Arc<Mutex<HttpSender>>>>>>>>,
 }
 

@@ -82,10 +82,10 @@ impl Behaviour {
         // Initialize backoff for each rendezvous node
         for node in &rendezvous_nodes {
             // We initially schedule a discovery request for each rendezvous node
-            to_discover.insert(node.clone(), future::ready(()).boxed());
+            to_discover.insert(*node, future::ready(()).boxed());
 
             // We instruct the redial behaviour to dial rendezvous nodes periodically
-            redial.add_peer(node.clone());
+            redial.add_peer(*node);
         }
 
         Self {
@@ -153,12 +153,9 @@ impl NetworkBehaviour for Behaviour {
                 }
 
                 // If we are connected to the peer, send a discovery request
-                self.inner.rendezvous.discover(
-                    Some(self.namespace.clone()),
-                    None,
-                    None,
-                    peer.clone(),
-                );
+                self.inner
+                    .rendezvous
+                    .discover(Some(self.namespace.clone()), None, None, *peer);
 
                 false
             })

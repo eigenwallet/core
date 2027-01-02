@@ -58,7 +58,7 @@ pub fn create_swarm(
     // Add all the addresses of the rendezvous nodes to the Swarm
     for (peer_id, addresses) in rendezvous_nodes {
         for address in addresses {
-            swarm.add_peer_address(peer_id.clone(), address.clone());
+            swarm.add_peer_address(peer_id, address.clone());
         }
     }
 
@@ -125,7 +125,7 @@ fn create_transport(identity: &identity::Keypair) -> Result<Boxed<(PeerId, Strea
 
     let transport = ws_transport.or_transport(tcp_with_dns).boxed();
 
-    let transport = authenticate_and_multiplex(transport, &identity).unwrap();
+    let transport = authenticate_and_multiplex(transport, identity).unwrap();
 
     Ok(transport)
 }
@@ -178,7 +178,7 @@ async fn create_transport_with_onion(
         .or_transport(tor_transport)
         .boxed();
 
-    let transport = authenticate_and_multiplex(combined_transport, &identity).unwrap();
+    let transport = authenticate_and_multiplex(combined_transport, identity).unwrap();
 
     Ok((transport, onion_address))
 }

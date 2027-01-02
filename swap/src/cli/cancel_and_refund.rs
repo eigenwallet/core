@@ -224,7 +224,7 @@ pub async fn cancel(
             // Here we try to figure out why
             match state6.expired_timelock(bitcoin_wallet.as_ref()).await {
                 // We cannot cancel because Alice has already cancelled and punished afterwards
-                Ok(ExpiredTimelocks::Punish { .. }) => {
+                Ok(ExpiredTimelocks::Punish) => {
                     let state = BobState::BtcPunished {
                         state: state6.clone(),
                         tx_lock_id: state6.tx_lock_id(),
@@ -480,7 +480,7 @@ async fn publish_refund(
         ExpiredTimelocks::Cancel { .. } => {
             // Refund possible
         }
-        ExpiredTimelocks::Punish { .. } => {
+        ExpiredTimelocks::Punish => {
             // We have been punished -> can't refund Bitcoin.
             // Only option left is cooperative redeem which is out of scope for this function
             let state = BobState::BtcPunished {

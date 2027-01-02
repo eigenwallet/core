@@ -27,9 +27,6 @@ serde = { workspace = true }
 swap-serde = { path = "../swap-serde" }
 typeshare = { workspace = true }
 
-# Tracing
-tracing = { workspace = true }
-
 # Errors
 thiserror = { workspace = true }
 
@@ -44,6 +41,7 @@ serde_cbor = { workspace = true }
 serde_json = { workspace = true }
 swap-proptest = { path = "../swap-proptest" }
 tokio = { workspace = true }
+tracing = { workspace = true }
 tracing-ext = { path = "../tracing-ext" }
 
 [lints]

@@ -541,6 +541,7 @@ pub mod wallet_listener {
             listener: Box<WalletListenerBox>,
         ) -> *mut MoneroWalletListener;
         #[namespace = "wallet_listener"]
+        #[allow(clippy::missing_safety_doc)]
         unsafe fn destroy_rust_listener_adapter(ptr: *mut MoneroWalletListener);
     }
 }

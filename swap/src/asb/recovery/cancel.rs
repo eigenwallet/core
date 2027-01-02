@@ -62,10 +62,10 @@ pub async fn cancel(
     let txid = match state3.submit_tx_cancel(bitcoin_wallet.as_ref()).await {
         Ok(txid) => txid,
         Err(err) => {
-            if let Ok(code) = parse_rpc_error_code(&err) {
-                if code == i64::from(RpcErrorCode::RpcVerifyAlreadyInChain) {
-                    tracing::info!("Cancel transaction has already been confirmed on chain")
-                }
+            if let Ok(code) = parse_rpc_error_code(&err)
+                && code == i64::from(RpcErrorCode::RpcVerifyAlreadyInChain)
+            {
+                tracing::info!("Cancel transaction has already been confirmed on chain")
             }
             bail!(err);
         }

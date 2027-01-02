@@ -778,7 +778,7 @@ async fn advance_state(
             let event_emitter_for_callback = event_emitter.clone();
 
             let wait_for_confirmation = state.infallible_wait_for_xmr_lock_confirmation(
-                &*monero_wallet,
+                &monero_wallet,
                 lock_transfer_proof.tx_hash(),
                 env_config.monero_double_spend_safe_confirmations,
                 Some(
@@ -1005,7 +1005,7 @@ async fn advance_state(
 
             state
                 .infallible_wait_for_xmr_lock_confirmation(
-                    &*monero_wallet,
+                    &monero_wallet,
                     state.lock_transfer_proof.tx_hash(),
                     env_config.monero_finality_confirmations,
                     Some(
@@ -1035,7 +1035,7 @@ async fn advance_state(
 
             let xmr_redeem_tx = state
                 .infallible_construct_xmr_redeem_transaction(
-                    &*monero_wallet,
+                    &monero_wallet,
                     swap_id,
                     monero_receive_pool.clone(),
                 )
@@ -1656,7 +1656,7 @@ async fn advance_state(
 
                     state5
                         .infallible_wait_for_xmr_lock_confirmation(
-                            &*monero_wallet,
+                            &monero_wallet,
                             state5.lock_transfer_proof.tx_hash(),
                             10,
                             Some(

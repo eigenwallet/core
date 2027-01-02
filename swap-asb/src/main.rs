@@ -45,7 +45,6 @@ use swap_env::config::{
     Config, ConfigNotInitialized, initial_setup, query_user_for_initial_config, read_config,
     validate_config,
 };
-use swap_feed;
 use swap_machine::alice::is_complete;
 use uuid::Uuid;
 
@@ -121,11 +120,11 @@ pub async fn main() -> Result<()> {
     } = match parse_args(env::args_os()) {
         Ok(args) => args,
         Err(e) => {
-            if let Some(clap_err) = e.downcast_ref::<clap::Error>() {
-                if let ErrorKind::HelpDisplayed | ErrorKind::VersionDisplayed = clap_err.kind {
-                    println!("{}", clap_err.message);
-                    std::process::exit(0);
-                }
+            if let Some(clap_err) = e.downcast_ref::<clap::Error>()
+                && let ErrorKind::HelpDisplayed | ErrorKind::VersionDisplayed = clap_err.kind
+            {
+                println!("{}", clap_err.message);
+                std::process::exit(0);
             }
             bail!(e);
         }

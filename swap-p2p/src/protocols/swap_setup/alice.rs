@@ -323,6 +323,7 @@ pub struct Handler<LR> {
 }
 
 impl<LR> Handler<LR> {
+    #[allow(clippy::too_many_arguments)]
     fn new(
         peer_id: PeerId,
         connection_id: ConnectionId,
@@ -609,6 +610,7 @@ impl Error {
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 async fn run_swap_setup(
     substream: libp2p::swarm::Stream,
     sender: bmrng::RequestSender<bitcoin::Amount, (WalletSnapshot, bitcoin::Amount, bool)>,
@@ -678,7 +680,7 @@ async fn run_swap_setup(
 
         let unlocked = wallet_snapshot.unlocked_balance;
 
-        let needed_balance = xmr + wallet_snapshot.lock_fee.into();
+        let needed_balance = xmr + wallet_snapshot.lock_fee;
         if unlocked.as_pico() < needed_balance.as_pico() {
             tracing::warn!(
                 unlocked_balance = %unlocked,
@@ -696,18 +698,11 @@ async fn run_swap_setup(
 
     let result = validate.await;
 
-    let converted_result = match result {
-        Ok(xmr) => Ok(xmr.into()),
-        Err(e) => Err(e),
-    };
-    swap_setup::write_cbor_message(
-        &mut substream,
-        SpotPriceResponse::from_result_ref(&converted_result),
-    )
-    .await
-    .context("Failed to write spot price response")?;
+    swap_setup::write_cbor_message(&mut substream, SpotPriceResponse::from_result_ref(&result))
+        .await
+        .context("Failed to write spot price response")?;
 
-    let xmr = converted_result?;
+    let xmr = result?;
 
     let state0 = State0::new(
         request.btc,

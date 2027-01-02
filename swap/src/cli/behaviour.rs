@@ -57,6 +57,7 @@ pub struct Behaviour {
 }
 
 impl Behaviour {
+    #[allow(clippy::too_many_arguments)]
     pub fn new(
         env_config: env::Config,
         bitcoin_wallet: Arc<dyn BitcoinWallet>,

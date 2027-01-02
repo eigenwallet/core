@@ -96,7 +96,7 @@ pub fn monero_node_type() -> MoneroNodeType {
     }
 }
 
-pub fn electrum_server_type(default_electrum_urls: &Vec<Url>) -> ElectrumServerType {
+pub fn electrum_server_type(default_electrum_urls: &[Url]) -> ElectrumServerType {
     let electrum_server_type = Select::with_theme(&ColorfulTheme::default())
         .with_prompt("How do you want to connect to the Bitcoin network?")
         .items(&[

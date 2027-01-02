@@ -10,6 +10,7 @@ use typeshare::typeshare;
 
 use crate::behaviour_util::{AddressTracker, ConnectionTracker};
 
+#[derive(Default)]
 pub struct Behaviour {
     connections: ConnectionTracker,
     addresses: AddressTracker,

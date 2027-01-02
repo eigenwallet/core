@@ -48,6 +48,7 @@ pub struct State3Apollo {
 /// Replaces [`RefundSignatures`], which is `untagged` for database compatibility.
 /// Non-self-describing binary formats cannot decode an untagged enum.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[allow(clippy::large_enum_variant)]
 enum ApolloRefundSignatures {
     Partial {
         tx_partial_refund_encsig: bitcoin::EncryptedSignature,

@@ -119,7 +119,11 @@ impl Behaviour {
             .clone()
             .try_into_ed25519()
             .expect("identity secret must be ed25519");
-        let identity_secret: [u8; 32] = ed25519_kp.secret().as_ref().try_into().unwrap();
+        let identity_secret: [u8; 32] = ed25519_kp
+            .secret()
+            .as_ref()
+            .try_into()
+            .expect("ed25519 secret is 32 bytes");
 
         let mut poll_interval = tokio::time::interval(config.poll_interval);
         poll_interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
@@ -242,17 +246,17 @@ impl NetworkBehaviour for Behaviour {
         local_addr: &Multiaddr,
         remote_addr: &Multiaddr,
     ) -> Result<THandler<Self>, ConnectionDenied> {
-        if let Some(authorized_peer) = self.authorized_peers.get(local_addr) {
-            if peer_id != *authorized_peer {
-                tracing::warn!(
-                    %peer_id,
-                    %local_addr,
-                    "Rejecting connection to wormhole onion service from unauthorized peer"
-                );
-                return Err(ConnectionDenied::new(
-                    "unauthorized peer for this wormhole onion service",
-                ));
-            }
+        if let Some(authorized_peer) = self.authorized_peers.get(local_addr)
+            && peer_id != *authorized_peer
+        {
+            tracing::warn!(
+                %peer_id,
+                %local_addr,
+                "Rejecting connection to wormhole onion service from unauthorized peer"
+            );
+            return Err(ConnectionDenied::new(
+                "unauthorized peer for this wormhole onion service",
+            ));
         }
 
         self.inner.handle_established_inbound_connection(
@@ -456,7 +460,7 @@ fn keypair_to_multiaddr(keypair: &HsIdKeypair, port: u16) -> Multiaddr {
     let onion_domain = hs_id.display_unredacted().to_string();
     let onion_without_dot_onion = onion_domain
         .split('.')
-        .nth(0)
+        .next()
         .expect("HsId display to contain .onion suffix");
     let multiaddr_string = format!("/onion3/{onion_without_dot_onion}:{port}");
     Multiaddr::from_str(&multiaddr_string).expect("valid onion multiaddr")

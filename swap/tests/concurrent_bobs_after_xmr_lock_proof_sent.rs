@@ -38,7 +38,7 @@ async fn concurrent_bobs_after_xmr_lock_proof_sent() {
         assert!(matches!(bob_state_2, BobState::XmrRedeemed { .. }));
 
         let alice_state_2 = alice_swap_2.await??;
-        assert!(matches!(alice_state_2, AliceState::BtcRedeemed { .. }));
+        assert!(matches!(alice_state_2, AliceState::BtcRedeemed));
 
         let (bob_swap_1, _) = ctx
             .stop_and_resume_bob_from_db(bob_join_handle_2, swap_id)
@@ -53,7 +53,7 @@ async fn concurrent_bobs_after_xmr_lock_proof_sent() {
         assert!(matches!(bob_state_1, BobState::XmrRedeemed { .. }));
 
         let alice_state_1 = alice_swap_1.await??;
-        assert!(matches!(alice_state_1, AliceState::BtcRedeemed { .. }));
+        assert!(matches!(alice_state_1, AliceState::BtcRedeemed));
 
         Ok(())
     })

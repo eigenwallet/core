@@ -104,7 +104,7 @@ impl Behaviour {
 
         for &peer_id in &rendezvous_nodes {
             // We want to redial all of the nodes periodically because we only dispatch requests once we are connected
-            redial.add_peer(peer_id.clone());
+            redial.add_peer(peer_id);
 
             // Schedule an initial register
             pending_to_dispatch.insert(peer_id, Box::pin(future::ready(())));
@@ -142,7 +142,7 @@ impl Behaviour {
                 };
 
                 public::RendezvousNodeStatus {
-                    peer_id: peer_id.clone(),
+                    peer_id: *peer_id,
                     address: self.address.last_seen_address(peer_id),
                     is_connected: self.connections.is_connected(peer_id),
                     registration,
@@ -208,9 +208,9 @@ impl NetworkBehaviour for Behaviour {
                 }
 
                 // If we are connected to the peer, register with them
-                if let Err(err) = self.inner.rendezvous.register(self.namespace.clone(), peer.clone(), None) {
+                if let Err(err) = self.inner.rendezvous.register(self.namespace.clone(), *peer, None) {
                     // We failed to dispatch the register, so we backoff
-                    self.backoffs.increment(&peer);
+                    self.backoffs.increment(peer);
 
                     // Schedule a re-register
                     let backoff = self.schedule_re_register_replace(*peer);
@@ -223,7 +223,7 @@ impl NetworkBehaviour for Behaviour {
                     );
 
                     // Inform swarm
-                    self.to_swarm.push_back(Event::RegisterDispatchFailed { peer_id: peer.clone(), error: err });
+                    self.to_swarm.push_back(Event::RegisterDispatchFailed { peer_id: *peer, error: err });
                 }
 
                 false
@@ -242,11 +242,11 @@ impl NetworkBehaviour for Behaviour {
                     // We successfully registered, so we reset the backoff
                     self.backoffs.reset(&rendezvous_node);
 
-                    self.registered.insert(rendezvous_node.clone());
+                    self.registered.insert(rendezvous_node);
 
                     let re_register_delay = re_register_delay(ttl);
                     self.pending_to_dispatch.insert(
-                        rendezvous_node.clone(),
+                        rendezvous_node,
                         tokio::time::sleep(re_register_delay).boxed(),
                     );
 
@@ -286,7 +286,7 @@ impl NetworkBehaviour for Behaviour {
 
                     // Schedule a retry after the backoff
                     self.pending_to_dispatch
-                        .insert(rendezvous_node.clone(), tokio::time::sleep(backoff).boxed());
+                        .insert(rendezvous_node, tokio::time::sleep(backoff).boxed());
                 }
                 ToSwarm::GenerateEvent(_) => {
                     // swallow all other generated events by the inner swarm
@@ -300,7 +300,7 @@ impl NetworkBehaviour for Behaviour {
             }
         }
 
-        while let Some(event) = self.to_swarm.pop_front() {
+        if let Some(event) = self.to_swarm.pop_front() {
             return Poll::Ready(ToSwarm::GenerateEvent(event));
         }
 

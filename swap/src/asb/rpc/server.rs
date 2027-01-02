@@ -126,7 +126,7 @@ impl AsbApiServer for RpcImpl {
             .into_json_rpc_result()?;
 
         Ok(BitcoinSeedResponse {
-            descriptor: format!("{}", wallet_export.descriptor()),
+            descriptor: wallet_export.descriptor().to_string(),
         })
     }
 

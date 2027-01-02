@@ -44,7 +44,7 @@ async fn subaddress_methods_and_balances() -> anyhow::Result<()> {
     tracing::info!("Sending funds to Alice's subaddresses");
     let amount = 1_000_000_000;
     let tx_receipt = miner
-        .transfer_multi(&[(alice_sa1.clone(), amount), (alice_sa2.clone(), amount)])
+        .transfer_multi(&[(alice_sa1, amount), (alice_sa2, amount)])
         .await?;
 
     assert_eq!(

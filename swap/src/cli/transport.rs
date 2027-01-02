@@ -68,6 +68,7 @@ fn new_dns_transport(
 /// - Dial onion-addresses through a running Tor daemon by connecting to the
 ///   socks5 port. If the port is not given, we will fall back to the regular
 ///   TCP transport.
+#[allow(clippy::type_complexity)]
 pub fn new(
     identity: &identity::Keypair,
     maybe_tor_client: Option<Arc<TorClient<TokioRustlsRuntime>>>,

@@ -1171,7 +1171,7 @@ where
             .context("Failed to re-read config.toml after edit")?;
 
         // Sanity check the address we loaded from the file
-        if &reloaded.maker.external_bitcoin_redeem_address != &address {
+        if reloaded.maker.external_bitcoin_redeem_address != address {
             bail!(
                 "Reloaded config has different address than the one we want to set! Found: {}. Expected: {}",
                 reloaded
@@ -1219,7 +1219,7 @@ where
             return true;
         }
 
-        return false;
+        false
     }
 }
 
@@ -1550,8 +1550,8 @@ impl EventLoopHandle {
     /// Use this to check the current decision before taking action.
     pub async fn get_burn_on_refund_instruction(&self) -> Option<bool> {
         let guard = self.recv_burn_on_refund_instruction.lock().await;
-        let value = *guard.borrow();
-        value
+
+        *guard.borrow()
     }
 }
 
@@ -1710,7 +1710,7 @@ async fn capture_wallet_snapshot_state(
     tracing::debug!(duration_ms=%start_time.elapsed().as_millis(), "Finished capturing wallet snapshot state");
 
     Ok(WalletSnapshotState {
-        unlocked_balance: unlocked_balance.into(),
+        unlocked_balance,
         redeem_address,
         punish_address,
     })
@@ -2218,7 +2218,7 @@ mod quote {
             .await?
             .context("Timeout while getting unlocked balance from Monero wallet")?;
 
-        Ok(balance.into())
+        Ok(balance)
     }
 
     /// Returns a reserve proof from the wallet with a timeout

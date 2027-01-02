@@ -154,6 +154,7 @@ where
 {
     #[derive(Deserialize)]
     #[serde(untagged)]
+    #[allow(clippy::large_enum_variant)]
     enum Compat {
         Current(AliceEndState),
         LegacyXmrRefunded(LegacyXmrRefunded),

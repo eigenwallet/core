@@ -115,6 +115,7 @@ pub struct EventLoop {
             tracing::Span,
         ),
     >,
+    #[allow(clippy::type_complexity)]
     inflight_swap_setup: HashMap<
         (PeerId, Uuid),
         (
@@ -138,6 +139,7 @@ pub struct EventLoop {
     /// which will resolve once the state machine has "processed" the transfer proof.
     ///
     /// The future will yield the swap_id and the response channel which are used to send an acknowledgement to Alice.
+    #[allow(clippy::type_complexity)]
     pending_transfer_proof_acks:
         FuturesUnordered<BoxFuture<'static, Option<(Uuid, ResponseChannel<()>)>>>,
 
@@ -261,8 +263,8 @@ impl EventLoop {
                             let swap_id = msg.swap_id;
 
                             // Ensure the transfer proof is coming from the expected peer
-                            if let Some((expected_peer_id, _, _)) = self.registered_swap_handlers.get(&swap_id) {
-                                if peer != *expected_peer_id {
+                            if let Some((expected_peer_id, _, _)) = self.registered_swap_handlers.get(&swap_id)
+                                && peer != *expected_peer_id {
                                     tracing::warn!(
                                         %swap_id,
                                         "Ignoring malicious transfer proof from {}, expected to receive it from {}",
@@ -270,7 +272,6 @@ impl EventLoop {
                                         expected_peer_id);
                                     continue;
                                 }
-                            }
 
                             // Immediately acknowledge if we've already processed this transfer proof
                             // This handles the case where Alice didn't receive our previous acknowledgment
@@ -385,7 +386,7 @@ impl EventLoop {
                             let _span_guard = span.enter();
                             tracing::trace!(%peer_id, %connection_id, "Dialing peer");
                         }
-                        SwarmEvent::ConnectionClosed { peer_id, num_established, cause: Some(error), connection_id, endpoint } if num_established == 0 => {
+                        SwarmEvent::ConnectionClosed { peer_id, num_established: 0, cause: Some(error), connection_id, endpoint } => {
                             let span = self.get_peer_span(peer_id);
                             let _span_guard = span.enter();
                             let peer_addr = endpoint.get_remote_address();
@@ -396,7 +397,7 @@ impl EventLoop {
                                 tracing::info!(%peer_id, %peer_addr, cause = ?error, %connection_id, "Lost connection to peer");
                             }
                         }
-                        SwarmEvent::ConnectionClosed { peer_id, num_established, cause: None, .. } if num_established == 0 => {
+                        SwarmEvent::ConnectionClosed { peer_id, num_established: 0, cause: None, .. } => {
                             // no error means the disconnection was requested
                             let span = self.get_peer_span(peer_id);
                             let _span_guard = span.enter();
@@ -546,7 +547,7 @@ impl EventLoop {
                 // The behaviour will instruct the swarm to dial Alice, so we don't need to check if we are connected
                 Some(((alice_peer_id, swap, span), responder)) = self.execution_setup_requests.next().fuse() => {
                     let _span_guard = span.enter();
-                    let swap_id = swap.swap_id.clone();
+                    let swap_id = swap.swap_id;
 
                     // Check if we have an inflight swap setup request for this swap already
                     if self.inflight_swap_setup.contains_key(&(alice_peer_id, swap_id)) {

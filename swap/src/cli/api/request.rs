@@ -702,10 +702,10 @@ impl Request for SetRestoreHeightArgs {
                 let month: u8 = date.month;
                 let day: u8 = date.day;
                 // Validate ranges
-                if month < 1 || month > 12 {
+                if !(1..=12).contains(&month) {
                     bail!("Month must be between 1 and 12");
                 }
-                if day < 1 || day > 31 {
+                if !(1..=31).contains(&day) {
                     bail!("Day must be between 1 and 31");
                 }
 
@@ -867,8 +867,8 @@ impl Request for SendMoneroArgs {
                 Box::pin(async move {
                     let details = SendMoneroDetails {
                         address: address.to_string(),
-                        amount: amount.into(),
-                        fee: fee.into(),
+                        amount,
+                        fee,
                     };
 
                     tauri_handle
@@ -884,7 +884,7 @@ impl Request for SendMoneroArgs {
 
         let amount = match self.amount {
             SendMoneroAmount::Sweep => None,
-            SendMoneroAmount::Specific(amount) => Some(amount.into()),
+            SendMoneroAmount::Specific(amount) => Some(amount),
         };
 
         // This is the actual call to the monero-sys library to send the transaction
@@ -898,8 +898,8 @@ impl Request for SendMoneroArgs {
         Ok(SendMoneroResponse {
             tx_hash: receipt.txid,
             address: address.to_string(),
-            amount_sent: amount_sent.into(),
-            fee: fee.into(),
+            amount_sent,
+            fee,
         })
     }
 }
@@ -1869,7 +1869,7 @@ where
                         anyhow::Error,
                     >(Some((
                         quote.multiaddr.clone(),
-                        quote.peer_id.clone(),
+                        quote.peer_id,
                         quote.quote.clone(),
                         tx_lock_amount,
                         tx_lock_fee,

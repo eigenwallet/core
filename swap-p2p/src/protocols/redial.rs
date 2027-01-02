@@ -142,7 +142,7 @@ impl Behaviour {
             .unwrap_or_else(|| self.backoff.get(peer).current_interval);
 
         self.to_dial.replace(
-            peer.clone(),
+            *peer,
             Box::pin(async move {
                 tokio::time::sleep(next_dial_in).await;
             }),
@@ -150,7 +150,7 @@ impl Behaviour {
 
         self.to_swarm
             .push_back(ToSwarm::GenerateEvent(Event::ScheduledRedial {
-                peer: peer.clone(),
+                peer: *peer,
                 next_dial_in,
             }));
 
@@ -159,7 +159,7 @@ impl Behaviour {
             "Scheduled a redial attempt for a peer"
         );
 
-        return true;
+        true
     }
 
     pub fn has_pending_redial(&self, peer: &PeerId) -> bool {
@@ -167,10 +167,7 @@ impl Behaviour {
     }
 
     pub fn insert_address(&mut self, peer: &PeerId, address: Multiaddr) -> bool {
-        self.addresses
-            .entry(peer.clone())
-            .or_default()
-            .insert(address)
+        self.addresses.entry(*peer).or_default().insert(address)
     }
 }
 

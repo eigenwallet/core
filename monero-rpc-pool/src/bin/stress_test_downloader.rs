@@ -8,7 +8,6 @@ use monero_rpc_pool::{
     create_app_with_receiver,
     database::{network_to_string, parse_network},
 };
-use reqwest;
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use std::{
@@ -189,7 +188,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             let success_count = Arc::clone(&success_count);
             let error_count = Arc::clone(&error_count);
             let total_bytes = Arc::clone(&total_bytes);
-            let start_time = start_time;
 
             async move {
                 let heights: Vec<u64> = (batch_start..=batch_end).collect();

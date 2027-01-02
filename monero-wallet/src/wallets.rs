@@ -14,7 +14,10 @@ use monero_oxide_wallet::transaction::{NotPruned, Transaction};
 use monero_simple_request_rpc::SimpleRequestTransport;
 use monero_wallet_ng::reserve_proof::{Reserve, ReserveProofError};
 use std::time::Duration;
-use std::{path::PathBuf, sync::Arc};
+use std::{
+    path::{Path, PathBuf},
+    sync::Arc,
+};
 use swap_core::monero::primitives::{Amount, BlockHeight, PrivateViewKey, TxHash};
 use tokio::sync::RwLock;
 use uuid::Uuid;
@@ -59,6 +62,7 @@ impl Wallets {
     ///
     /// The main wallet will be kept alive and synced, other wallets are
     /// opened and closed on demand.
+    #[allow(clippy::too_many_arguments)]
     pub async fn new(
         wallet_dir: PathBuf,
         main_wallet_name: String,
@@ -128,6 +132,7 @@ impl Wallets {
 
     /// Create a new `Wallets` instance with an existing wallet as the main wallet.
     /// This is used when we want to use a user-selected wallet instead of creating a new one.
+    #[allow(clippy::too_many_arguments)]
     pub async fn new_with_existing_wallet(
         wallet_dir: PathBuf,
         daemon: Daemon,
@@ -815,7 +820,7 @@ pub fn no_listener<T>() -> Option<impl Fn(T) + Send + 'static> {
     Some(|_| {})
 }
 
-fn swap_wallet_path(swap_id: Uuid, wallet_dir: &PathBuf, spendable: bool) -> PathBuf {
+fn swap_wallet_path(swap_id: Uuid, wallet_dir: &Path, spendable: bool) -> PathBuf {
     let suffix = if spendable { "spendable" } else { "view_only" };
     let name = format!("swap_{}_{}", &swap_id.to_string(), suffix);
 

@@ -205,6 +205,7 @@ pub struct ApprovalRequest {
 #[typeshare]
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(tag = "type", content = "content")]
+#[allow(clippy::large_enum_variant)]
 pub enum ApprovalRequestType {
     /// Request approval before locking Bitcoin.
     /// Contains specific details for review.
@@ -492,9 +493,9 @@ impl TauriHandle {
 
 struct BitcoinTauriHandle(TauriHandle);
 
-impl Into<bitcoin_wallet::TauriHandle> for TauriHandle {
-    fn into(self) -> bitcoin_wallet::TauriHandle {
-        Some(Arc::new(BitcoinTauriHandle(self)))
+impl From<TauriHandle> for bitcoin_wallet::TauriHandle {
+    fn from(val: TauriHandle) -> Self {
+        Some(Arc::new(BitcoinTauriHandle(val)))
     }
 }
 
@@ -549,9 +550,9 @@ impl bitcoin_wallet::BitcoinTauriBackgroundTask
 
 struct MoneroTauriHandle(TauriHandle);
 
-impl Into<monero_wallet::TauriHandle> for TauriHandle {
-    fn into(self) -> monero_wallet::TauriHandle {
-        Arc::new(MoneroTauriHandle(self))
+impl From<TauriHandle> for monero_wallet::TauriHandle {
+    fn from(val: TauriHandle) -> Self {
+        Arc::new(MoneroTauriHandle(val))
     }
 }
 
@@ -563,8 +564,8 @@ impl monero_wallet::MoneroTauriHandle for MoneroTauriHandle {
     ) {
         self.0.emit_unified_event(TauriEvent::MoneroWalletUpdate(
             MoneroWalletUpdate::BalanceChange(GetMoneroBalanceResponse {
-                total_balance: total_balance.into(),
-                unlocked_balance: unlocked_balance.into(),
+                total_balance,
+                unlocked_balance,
             }),
         ))
     }
@@ -1104,6 +1105,7 @@ pub struct TauriSwapProgressEventWrapper {
 #[derive(Serialize, Clone)]
 #[typeshare]
 #[serde(tag = "type", content = "content")]
+#[allow(clippy::large_enum_variant)]
 pub enum TauriSwapProgressEvent {
     Resuming,
     CheckingMoneroNodeConnectivity,

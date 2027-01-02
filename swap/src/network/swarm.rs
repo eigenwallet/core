@@ -27,7 +27,7 @@ use tor_rtcompat::tokio::TokioRustlsRuntime;
 // We keep connections open for 2 minutes
 const IDLE_CONNECTION_TIMEOUT: Duration = Duration::from_secs(60 * 2);
 
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn asb<LR>(
     seed: &Seed,
     min_buy: bitcoin::Amount,
@@ -94,9 +94,7 @@ where
         None => transport,
     };
 
-    let request_response_metrics = metrics_registry
-        .as_deref_mut()
-        .map(RequestResponseMetrics::register);
+    let request_response_metrics = metrics_registry.map(RequestResponseMetrics::register);
 
     let behaviour = asb::Behaviour::new(
         min_buy,
