@@ -184,10 +184,9 @@ impl AliceState {
 pub fn is_complete(state: &AliceState) -> bool {
     match state {
         // XmrRefunded is only complete if we don't need to publish TxWithhold
-        AliceState::XmrRefunded { state3 } => match state3 {
-            Some(s3) if s3.should_publish_tx_withhold == Some(true) => false,
-            _ => true,
-        },
+        AliceState::XmrRefunded { state3 } => {
+            !matches!(state3, Some(s3) if s3.should_publish_tx_withhold == Some(true))
+        }
         AliceState::BtcRedeemed
         | AliceState::BtcPunished { .. }
         | AliceState::SafelyAborted
@@ -785,7 +784,7 @@ impl State2 {
             tx_punish_sig_bob: msg.tx_punish_sig,
             tx_cancel_sig_bob: msg.tx_cancel_sig,
             tx_early_refund_sig_bob: msg.tx_early_refund_sig.into(),
-            tx_reclaim_sig_bob: msg.tx_reclaim_sig.into(),
+            tx_reclaim_sig_bob: msg.tx_reclaim_sig,
             tx_redeem_fee: self.tx_redeem_fee,
             tx_punish_fee: self.tx_punish_fee,
             tx_refund_fee: self.tx_refund_fee,
@@ -911,7 +910,7 @@ impl State3 {
         TransferRequest {
             public_spend_key,
             public_view_key,
-            amount: self.xmr.into(),
+            amount: self.xmr,
         }
     }
 

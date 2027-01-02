@@ -142,10 +142,10 @@ impl Watcher {
 
                 // If the swap is already running, we can skip the refund
                 // The refund will be handled by the state machine
-                if let Some(current_swap_id) = self.swap_lock.get_current_swap_id().await {
-                    if current_swap_id == swap_id {
-                        continue;
-                    }
+                if let Some(current_swap_id) = self.swap_lock.get_current_swap_id().await
+                    && current_swap_id == swap_id
+                {
+                    continue;
                 }
 
                 // Nothing to do until our cancel, refund or reclaim is final, so leave

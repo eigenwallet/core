@@ -190,7 +190,7 @@ impl<'c> Monero {
             .await
             .context("Failed to generate blocks")?;
         tracing::info!("Generated {:?} blocks to {}", blocks, miner_address);
-        if blocks < amount_of_blocks.try_into().unwrap() {
+        if blocks < amount_of_blocks {
             tracing::error!(
                 "Expected to generate {} blocks, but only generated {}",
                 amount_of_blocks,
@@ -499,7 +499,7 @@ impl MoneroWallet {
     }
 
     pub async fn address(&self) -> Result<MoneroAddress> {
-        Ok(self.wallet.main_address().await?)
+        self.wallet.main_address().await
     }
 
     /// Get address at a given account and subaddress index.
@@ -508,7 +508,7 @@ impl MoneroWallet {
         account_index: u32,
         address_index: u32,
     ) -> Result<MoneroAddress> {
-        Ok(self.wallet.address(account_index, address_index).await?)
+        self.wallet.address(account_index, address_index).await
     }
 
     pub async fn balance(&self) -> Result<u64> {
@@ -561,7 +561,7 @@ impl MoneroWallet {
 
     /// Get summaries for subaddresses within a given account.
     pub async fn subaddress_summaries(&self, account_index: u32) -> Result<Vec<SubaddressSummary>> {
-        Ok(self.wallet.subaddress_summaries(account_index).await?)
+        self.wallet.subaddress_summaries(account_index).await
     }
 
     /// Get non-strict balance per subaddress for main account (index 0).

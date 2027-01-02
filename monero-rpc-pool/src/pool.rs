@@ -67,15 +67,10 @@ impl BandwidthTracker {
         let mut total_bytes = 0u64;
 
         // Drain all entries, keeping only recent ones
-        loop {
-            match self.entries.steal() {
-                Steal::Success(entry) => {
-                    if entry.timestamp >= cutoff {
-                        total_bytes += entry.bytes;
-                        valid_entries.push(entry);
-                    }
-                }
-                Steal::Empty | Steal::Retry => break,
+        while let Steal::Success(entry) = self.entries.steal() {
+            if entry.timestamp >= cutoff {
+                total_bytes += entry.bytes;
+                valid_entries.push(entry);
             }
         }
 

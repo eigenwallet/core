@@ -23,7 +23,6 @@ use bitcoin::{Address, Amount, Transaction, Txid, psbt::Psbt as PartiallySignedT
 use bitcoin::{Psbt, ScriptBuf, Weight};
 use derive_builder::Builder;
 use electrum_pool::ElectrumBalancer;
-use moka;
 use rust_decimal::Decimal;
 use rust_decimal::prelude::*;
 use std::collections::BTreeMap;
@@ -206,6 +205,7 @@ pub struct Client {
     /// The history of transactions for each script.
     script_history: Arc<TokioRwLock<BTreeMap<ScriptBuf, Vec<GetHistoryRes>>>>,
     /// The status-update channels we poll, keyed by the watched transaction and script.
+    #[allow(clippy::type_complexity)]
     subscriptions: Arc<TokioMutex<HashMap<(Txid, ScriptBuf), watch::Sender<ScriptStatus>>>>,
     /// The time of the last sync.
     last_sync: Arc<SyncMutex<Instant>>,
@@ -670,7 +670,9 @@ impl Wallet {
         wallet.apply_update(full_scan_response)?;
         wallet.persist(&mut persister)?;
 
-        progress_handle.map(|ph| ph.finish());
+        if let Some(ph) = progress_handle {
+            ph.finish();
+        }
 
         tracing::trace!("Initial Bitcoin wallet scan completed");
 
@@ -1337,7 +1339,9 @@ impl Wallet {
         self.chunked_sync_with_callback(tauri_callback.chain(tracing_callback).finalize())
             .await?;
 
-        background_process_handle.map(|bph| bph.finish());
+        if let Some(bph) = background_process_handle {
+            bph.finish();
+        }
 
         Ok(())
     }
@@ -2340,10 +2344,10 @@ impl Client {
             .collect();
 
         // If we didn't get a single successful request, we have to fail
-        if successful_results.is_empty() {
-            if let Some(Err(e)) = results.into_iter().find(|r| r.is_err()) {
-                return Err(e.into());
-            }
+        if successful_results.is_empty()
+            && let Some(Err(e)) = results.into_iter().find(|r| r.is_err())
+        {
+            return Err(e.into());
         }
 
         // Iterate through each script we fetched and find the highest

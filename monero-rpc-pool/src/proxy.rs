@@ -149,14 +149,10 @@ async fn proxy_to_multiple_nodes(
 
     // Sort nodes to prioritize those with available connections
     // Check if we're using Tor for this request
-    let use_tor = match &state.tor_client {
-        Some(tc)
-            if tc.bootstrap_status().ready_for_traffic() && !request.clearnet_whitelisted() =>
-        {
-            true
-        }
-        _ => false,
-    };
+    let use_tor = matches!(
+        &state.tor_client,
+        Some(tc) if tc.bootstrap_status().ready_for_traffic() && !request.clearnet_whitelisted()
+    );
 
     // Create a vector of (node, has_connection) pairs
     let mut nodes_with_availability = Vec::new();
@@ -366,6 +362,7 @@ async fn proxy_to_node_with_hedge(
     let mut main_fut = Box::pin(proxy_to_single_node(state, request.clone(), main_node));
 
     // Hedge request will be started after the soft timeout, unless the main fails first
+    #[allow(clippy::type_complexity)]
     let mut hedge_fut: Option<
         Pin<Box<dyn Future<Output = Result<Response, SingleRequestError>> + Send>>,
     > = None;
@@ -465,14 +462,10 @@ async fn proxy_to_single_node(
         tracing::trace!("Request is whitelisted, sending over clearnet");
     }
 
-    let use_tor = match &state.tor_client {
-        Some(tc)
-            if tc.bootstrap_status().ready_for_traffic() && !request.clearnet_whitelisted() =>
-        {
-            true
-        }
-        _ => false,
-    };
+    let use_tor = matches!(
+        &state.tor_client,
+        Some(tc) if tc.bootstrap_status().ready_for_traffic() && !request.clearnet_whitelisted()
+    );
 
     let key = (node.0.clone(), node.1.clone(), node.2, use_tor);
 

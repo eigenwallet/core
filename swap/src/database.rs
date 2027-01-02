@@ -17,6 +17,7 @@ pub use swap_db::bob;
 mod sqlite;
 
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
+#[allow(clippy::large_enum_variant)]
 pub enum Swap {
     Alice(Alice),
     Bob(Bob),

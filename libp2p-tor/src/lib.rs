@@ -200,6 +200,7 @@ impl TorTransport {
     }
 
     /// Builds a `TorTransport` from an existing Arti `TorClient`.
+    #[must_use]
     pub fn from_client(
         client: Arc<TorClient<TokioRustlsRuntime>>,
         conversion_mode: AddressConversion,
@@ -517,15 +518,14 @@ impl Transport for TorTransport {
                     let port = listener.port;
                     let upgrade: PendingUpgrade = Box::pin(async move {
                         // Check if the port matches what we expect
-                        if let IncomingStreamRequest::Begin(begin) = request.request() {
-                            if begin.port() != port {
-                                // Reject the connection with CONNECTREFUSED
-                                request
-                                    .reject(End::new_with_reason(EndReason::CONNECTREFUSED))
-                                    .await?;
+                        if let IncomingStreamRequest::Begin(begin) = request.request()
+                            && begin.port() != port
+                        {
+                            request
+                                .reject(End::new_with_reason(EndReason::CONNECTREFUSED))
+                                .await?;
 
-                                return Err(TorTransportError::StreamPortMismatch);
-                            }
+                            return Err(TorTransportError::StreamPortMismatch);
                         }
 
                         // Accept the stream and forward it to the swarm

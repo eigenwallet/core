@@ -10976,7 +10976,6 @@ dependencies = [
  "hkdf",
  "libp2p",
  "monero-address",
- "monero-oxide",
  "monero-oxide-ext",
  "monero-wallet 0.1.0",
  "monero-wallet 0.1.0 (git+https://github.com/kayabaNerve/monero-oxide.git)",

@@ -80,6 +80,7 @@ where
     Ok(current_state)
 }
 
+#[allow(clippy::too_many_arguments)]
 async fn next_state<LR>(
     swap_id: Uuid,
     state: AliceState,

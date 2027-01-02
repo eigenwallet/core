@@ -88,14 +88,14 @@ where
     // as they will kill themselves once all subscribers are dropped.
 
     // Task that fetches blocks
-    let _ = tokio::spawn(
+    tokio::spawn(
         fetcher::run(provider, restore_height, poll_interval, blocks_sender)
             .instrument(Span::current()),
     );
 
     // Task that scans blocks
-    let _ = tokio::spawn(
-        scanner::run(view_pair, blocks_receiver, outputs_sender).instrument(Span::current()),
+    tokio::spawn(
+        block_scanner::run(view_pair, blocks_receiver, outputs_sender).instrument(Span::current()),
     );
 
     tracing::trace!(restore_height, "Started scanner");
@@ -223,7 +223,7 @@ mod fetcher {
     }
 }
 
-mod scanner {
+mod block_scanner {
     use monero_oxide_wallet::{Scanner, ViewPair, WalletOutput};
 
     use super::{BLOCKS_PER_BATCH, BlockAtHeight};

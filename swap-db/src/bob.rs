@@ -152,7 +152,7 @@ impl From<BobState> for Bob {
                 monero_wallet_restore_blockheight,
             } => Bob::XmrLockProofReceived {
                 state,
-                lock_transfer_proof: lock_transfer_proof.into(),
+                lock_transfer_proof,
                 monero_wallet_restore_blockheight,
             },
             BobState::XmrLockTransactionSeen {
@@ -281,7 +281,7 @@ impl From<Bob> for BobState {
                 monero_wallet_restore_blockheight,
             } => BobState::XmrLockTransactionCandidate {
                 state,
-                lock_transfer_proof: lock_transfer_proof.into(),
+                lock_transfer_proof,
                 monero_wallet_restore_blockheight,
             },
             Bob::XmrLockTransactionSeen {

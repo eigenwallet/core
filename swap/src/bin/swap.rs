@@ -474,9 +474,8 @@ mod tests {
     }
 
     fn approval_always(
-        qwa: QuoteWithAddress,
+        _quote: QuoteWithAddress,
     ) -> Box<dyn std::future::Future<Output = Result<bool>> + Send> {
-        dbg!(qwa);
         Box::new(async { Ok(true) })
     }
 }

@@ -249,7 +249,7 @@ impl Database for SqliteDatabase {
                     .address
                     .as_ref()
                     .map(|address| {
-                        monero_address::MoneroAddress::from_str_with_unchecked_network(&address)
+                        monero_address::MoneroAddress::from_str_with_unchecked_network(address)
                     })
                     .transpose()?;
                 let percentage = Decimal::from_f64(row.percentage).expect("Invalid percentage");
@@ -315,15 +315,12 @@ impl Database for SqliteDatabase {
         .fetch_all(&self.pool)
         .await?;
 
-        let addresses = rows
-            .iter()
+        rows.iter()
             .map(|row| {
                 let multiaddr = Multiaddr::from_str(&row.address)?;
                 Ok(multiaddr)
             })
-            .collect::<Result<Vec<Multiaddr>>>();
-
-        addresses
+            .collect::<Result<Vec<Multiaddr>>>()
     }
 
     async fn get_swap_peer_ids(&self) -> Result<Vec<PeerId>> {
@@ -734,8 +731,7 @@ impl Database for SqliteDatabase {
         .fetch_all(&self.pool)
         .await?;
 
-        let result = rows
-            .iter()
+        rows.iter()
             .map(|row| {
                 let state_str: &str = &row.state;
 
@@ -745,9 +741,7 @@ impl Database for SqliteDatabase {
                 }?;
                 Ok(state)
             })
-            .collect::<Result<Vec<State>>>();
-
-        result
+            .collect::<Result<Vec<State>>>()
     }
 
     async fn insert_buffered_transfer_proof(

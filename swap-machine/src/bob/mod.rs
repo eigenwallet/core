@@ -274,6 +274,7 @@ pub enum BobState {
 /// Changing any of that is a breaking change.
 #[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
 #[serde(untagged)]
+#[allow(clippy::large_enum_variant)]
 pub enum RefundSignatures {
     /// Alice has only signed the partial refund transaction (most cases).
     /// Includes the amnesty signature which is always provided in new swaps.

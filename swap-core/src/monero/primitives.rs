@@ -278,15 +278,15 @@ impl MoneroAddressPool {
     /// Returns an error if any address is on a different network than expected.
     pub fn assert_network(&self, network: Network) -> Result<()> {
         for address in self.0.iter() {
-            if let Some(address) = address.address {
-                if address.network() != network {
-                    bail!(
-                        "Address pool contains addresses on the wrong network (address {} is on {:?}, expected {:?})",
-                        address,
-                        address.network(),
-                        network
-                    );
-                }
+            if let Some(address) = address.address
+                && address.network() != network
+            {
+                bail!(
+                    "Address pool contains addresses on the wrong network (address {} is on {:?}, expected {:?})",
+                    address,
+                    address.network(),
+                    network
+                );
             }
         }
 

@@ -344,7 +344,7 @@ where
 
                 async move {
                     state
-                        .verify_xmr_lock_transaction(&*monero_wallet, tx_hash)
+                        .verify_xmr_lock_transaction(&monero_wallet, tx_hash)
                         .await
                         .map_err(backoff::Error::transient)
                 }

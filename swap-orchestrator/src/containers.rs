@@ -1,6 +1,4 @@
-///! This meta module describes **how to run** containers
-///
-/// Currently this only includes which flags we need to pass to the binaries
+
 use crate::compose::{Flag, IntoFlag};
 
 pub mod bitcoind {

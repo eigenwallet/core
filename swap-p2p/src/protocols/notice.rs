@@ -150,12 +150,13 @@ impl ConnectionHandler for NoticeProtocolSupportConnectionHandler {
             Self::OutboundOpenInfo,
         >,
     ) {
-        if let libp2p::swarm::handler::ConnectionEvent::RemoteProtocolsChange(protocols) = event {
-            if let ProtocolsChange::Added(protocols) = protocols {
-                for protocol in protocols {
-                    if protocol == &self.interesting_protocol {
-                        self.to_behaviour.push_back(ToBehaviour::SupportsProtocol);
-                    }
+        if let libp2p::swarm::handler::ConnectionEvent::RemoteProtocolsChange(
+            ProtocolsChange::Added(protocols),
+        ) = event
+        {
+            for protocol in protocols {
+                if protocol == &self.interesting_protocol {
+                    self.to_behaviour.push_back(ToBehaviour::SupportsProtocol);
                 }
             }
         }

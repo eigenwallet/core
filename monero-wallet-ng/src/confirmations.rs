@@ -157,7 +157,7 @@ where
 
     let (sender, receiver) = tokio::sync::watch::channel(ConfirmationStatus::Unseen);
 
-    let _ = tokio::spawn(
+    tokio::spawn(
         async move {
             let mut backoff = Backoff::new();
 

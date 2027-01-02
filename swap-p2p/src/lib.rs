@@ -10,3 +10,11 @@ pub mod protocols;
 
 #[cfg(any(test, feature = "test-support"))]
 pub mod test;
+
+#[cfg(test)]
+mod example_dependencies {
+    use arti_client as _;
+    use libp2p_tor as _;
+    use tor_rtcompat as _;
+    use tracing_subscriber as _;
+}

@@ -153,8 +153,7 @@ async fn setup_test_with_bob_funding<T, F, C>(
         .await
         .main_address()
         .await
-        .unwrap()
-        .into();
+        .unwrap();
 
     let developer_tip_monero_wallet_subaddress = developer_tip_monero_wallet
         .main_wallet()
@@ -162,8 +161,7 @@ async fn setup_test_with_bob_funding<T, F, C>(
         // explicitly use a suabddress here to test the additional tx key logic
         .address(0, 2)
         .await
-        .unwrap()
-        .into();
+        .unwrap();
 
     let developer_tip = TipConfig {
         ratio: developer_tip_ratio.unwrap_or((Decimal::ZERO, false)).0,
@@ -436,6 +434,7 @@ pub async fn init_electrs_container(
     Ok(docker)
 }
 
+#[allow(clippy::too_many_arguments)]
 async fn start_alice(
     seed: &Seed,
     db_path: PathBuf,
@@ -700,7 +699,7 @@ impl StartingBalances {
 
                 for _ in 0..outputs {
                     xmr_outputs.push(xmr);
-                    sum_xmr = sum_xmr + xmr;
+                    sum_xmr += xmr;
                 }
 
                 Self {
@@ -1857,7 +1856,7 @@ impl Wallet for monero::Wallet {
     }
 
     async fn get_balance(&self) -> Result<Self::Amount> {
-        Ok(self.total_balance().await?.into())
+        self.total_balance().await
     }
 }
 
@@ -1964,7 +1963,7 @@ pub mod alice_run_until {
     }
 
     pub fn is_btc_redeemed(state: &AliceState) -> bool {
-        matches!(state, AliceState::BtcRedeemed { .. })
+        matches!(state, AliceState::BtcRedeemed)
     }
 
     pub fn is_btc_partially_refunded(state: &AliceState) -> bool {

@@ -336,6 +336,7 @@ fn promote_queued(
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 async fn run_limiter(
     mut request_receiver: mpsc::UnboundedReceiver<DialRequest>,
     mut release_receiver: mpsc::UnboundedReceiver<DialPriority>,

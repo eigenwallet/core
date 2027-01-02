@@ -251,14 +251,14 @@ impl NetworkBehaviour for Behaviour {
 
         self.new_swaps.retain(|(peer, new_swap)| {
             // Check if we have any open connection handlers for this peer
-            if let Some(connection_ids) = self.connection_handlers.get(&peer) {
+            if let Some(connection_ids) = self.connection_handlers.get(peer) {
                 // Choose the first one and assign it to the new swap
                 if let Some(connection_id) = connection_ids.iter().next() {
                     // TODO: Double swap_id is useless
                     self.assigned_unnotified_swaps.push_back((
                         *connection_id,
-                        peer.clone(),
-                        new_swap.swap_id.clone(),
+                        *peer,
+                        new_swap.swap_id,
                         new_swap.clone(),
                     ));
 
@@ -549,7 +549,7 @@ impl ConnectionHandler for Handler {
     fn connection_keep_alive(&self) -> bool {
         // Keep alive as long as there are queued swaps, inflight requests or undecided swaps
         !self.new_swaps.is_empty()
-            || self.outbound_streams.len() > 0
+            || !self.outbound_streams.is_empty()
             || !self.pending_commits.is_empty()
     }
 

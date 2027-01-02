@@ -1141,7 +1141,7 @@ TRACE bitcoin_wallet::wallet: Bitcoin transaction status changed txid=0000000000
         let encsig = b.encsign(s_a.public(), tx_redeem.digest());
         let mut completed = tx_redeem
             .clone()
-            .complete(encsig.clone(), a, s_a.inner.clone(), b.public())
+            .complete(encsig.clone(), a, s_a.inner, b.public())
             .unwrap();
 
         let mut witness_items = completed.input[0].witness.to_vec();

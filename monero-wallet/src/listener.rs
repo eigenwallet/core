@@ -61,7 +61,7 @@ impl TauriWalletListener {
                         }
                     };
 
-                    tauri.balance_change(total_balance.into(), unlocked_balance.into());
+                    tauri.balance_change(total_balance, unlocked_balance);
                 });
             }
         };

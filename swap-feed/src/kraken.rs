@@ -74,6 +74,7 @@ mod connection {
     }
 
     impl Quotes {
+        #[allow(clippy::result_large_err)]
         fn parse(
             &mut self,
             text: &str,

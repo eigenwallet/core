@@ -1,3 +1,5 @@
+#![allow(unused_crate_dependencies)]
+
 use swap_env::{
     config::{Config, validate_config},
     env,

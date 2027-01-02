@@ -44,7 +44,7 @@ enum SetupFlow {
 pub(super) async fn open_monero_wallet(
     tauri_handle: Option<TauriHandle>,
     eigenwallet_data_dir: &Path,
-    legacy_data_dir: &PathBuf,
+    legacy_data_dir: &Path,
     env_config: EnvConfig,
     daemon: &monero_sys::Daemon,
     seed_choice: Option<SeedChoice>,
@@ -68,7 +68,9 @@ pub(super) async fn open_monero_wallet(
         flow = match flow {
             SetupFlow::ChooseSeed(error) => SetupFlow::OpenWallet(
                 request_seed_choice(
-                    tauri_handle.clone().unwrap(),
+                    tauri_handle
+                        .clone()
+                        .expect("a seed choice requires a tauri handle"),
                     database,
                     eigenwallet_data_dir,
                     error,
@@ -365,7 +367,7 @@ fn is_legacy_wallet_path(wallet_path: &str, legacy_data_dir: &Path) -> bool {
 }
 
 pub(super) async fn request_and_open_monero_wallet_legacy(
-    data_dir: &PathBuf,
+    data_dir: &Path,
     env_config: EnvConfig,
     daemon: &monero_sys::Daemon,
 ) -> Result<monero_sys::WalletHandle, Error> {

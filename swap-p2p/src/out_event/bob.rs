@@ -14,6 +14,7 @@ use crate::protocols::{
 use crate::protocols::{redial, rendezvous};
 
 #[derive(Debug)]
+#[allow(clippy::large_enum_variant)]
 pub enum OutEvent {
     QuoteReceived {
         id: OutboundRequestId,

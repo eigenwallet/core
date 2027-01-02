@@ -160,7 +160,7 @@ impl HermesMessage {
         b.extend_from_slice(&self.0);
         b.resize(1 + 2 + MAX_HERMES_MESSAGE_SIZE, 0);
 
-        HermesBlob(b.try_into().expect("blob is exactly HERMES_BLOB_LENGTH"))
+        HermesBlob::new(b).expect("blob is exactly HERMES_BLOB_LENGTH")
     }
 }
 

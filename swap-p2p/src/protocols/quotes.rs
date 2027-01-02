@@ -152,6 +152,7 @@ pub struct InnerBehaviour {
 }
 
 #[derive(Debug)]
+#[allow(clippy::large_enum_variant)]
 pub enum Event {
     QuoteReceived {
         peer: PeerId,
@@ -222,23 +223,19 @@ impl libp2p::swarm::NetworkBehaviour for Behaviour {
                         }
                         InnerBehaviourEvent::Quote(request_response::Event::Message {
                             peer,
-                            message,
+                            message: request_response::Message::Response { response, .. },
                         }) => {
-                            if let request_response::Message::Response { response, .. } = message {
-                                self.to_swarm.push_back(Event::QuoteReceived {
-                                    peer,
-                                    quote: response,
-                                });
+                            self.to_swarm.push_back(Event::QuoteReceived {
+                                peer,
+                                quote: response,
+                            });
 
-                                // We got a successful response, so we reset the backoff
-                                self.backoff.reset(&peer);
+                            self.backoff.reset(&peer);
 
-                                // Schedule a new quote request after backoff
-                                self.schedule_quote_request_after(
-                                    peer,
-                                    crate::defaults::QUOTE_INTERVAL,
-                                );
-                            }
+                            self.schedule_quote_request_after(
+                                peer,
+                                crate::defaults::QUOTE_INTERVAL,
+                            );
                         }
                         InnerBehaviourEvent::Quote(request_response::Event::OutboundFailure {
                             peer,
@@ -292,7 +289,7 @@ impl libp2p::swarm::NetworkBehaviour for Behaviour {
             }
         }
 
-        while let Some(event) = self.to_swarm.pop_front() {
+        if let Some(event) = self.to_swarm.pop_front() {
             return Poll::Ready(ToSwarm::GenerateEvent(event));
         }
 
@@ -420,10 +417,10 @@ mod tests {
             loop {
                 if let SwarmEvent::Behaviour(Event::QuoteReceived { peer, quote }) =
                     bob.select_next_some().await
+                    && peer == alice_peer_id
+                    && quote == quote::BidQuote::ZERO
                 {
-                    if peer == alice_peer_id && quote == quote::BidQuote::ZERO {
-                        return;
-                    }
+                    return;
                 }
             }
         });
@@ -466,11 +463,10 @@ mod tests {
         loop {
             tokio::select! {
                 event = bob.select_next_some() => {
-                    if let SwarmEvent::Behaviour(Event::DoesNotSupportProtocol { peer }) = event {
-                        if peer == alice_peer_id {
+                    if let SwarmEvent::Behaviour(Event::DoesNotSupportProtocol { peer }) = event
+                        && peer == alice_peer_id {
                             break;
                         }
-                    }
                 }
                 _ = &mut timeout => {
                     panic!("Timeout waiting for DoesNotSupportProtocol");
@@ -520,17 +516,15 @@ mod tests {
 
         let alice_handle = tokio::spawn(async move {
             loop {
-                match alice.select_next_some().await {
-                    SwarmEvent::Behaviour(libp2p::request_response::Event::Message {
-                        message: libp2p::request_response::Message::Request { channel, .. },
-                        ..
-                    }) => {
-                        alice
-                            .behaviour_mut()
-                            .send_response(channel, quote::BidQuote::ZERO)
-                            .unwrap();
-                    }
-                    _ => {}
+                if let SwarmEvent::Behaviour(libp2p::request_response::Event::Message {
+                    message: libp2p::request_response::Message::Request { channel, .. },
+                    ..
+                }) = alice.select_next_some().await
+                {
+                    alice
+                        .behaviour_mut()
+                        .send_response(channel, quote::BidQuote::ZERO)
+                        .unwrap();
                 }
             }
         });

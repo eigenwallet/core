@@ -79,8 +79,11 @@ pub fn assert_monero_receive_pool_fits(pool: &MoneroAddressPool) -> Result<()> {
         pool.iter().count() <= MAX_MONERO_RECEIVE_POOL_ENTRIES,
         "A swap can have at most {MAX_MONERO_RECEIVE_POOL_ENTRIES} Monero receive addresses"
     );
-    let pool_size = bincode::serialized_size(&encode_monero_receive_pool(pool))
-        .context("Failed to measure the Monero receive pool")? as usize;
+    let pool_size = usize::try_from(
+        bincode::serialized_size(&encode_monero_receive_pool(pool))
+            .context("Failed to measure the Monero receive pool")?,
+    )
+    .context("Size of the Monero receive pool does not fit into usize")?;
     let max_pool_size = TX_APOLLO_MAX_BLOB_SIZE - MAX_BLOB_SIZE_WITHOUT_MONERO_RECEIVE_POOL;
 
     ensure!(
@@ -1030,7 +1033,7 @@ mod tests {
         let key = ApolloEncryptionKey::new([7; 32]);
         let pool = pool_from(largest_pool_entries());
         let encoded_pool = encode_monero_receive_pool(&pool);
-        let pool_size = bincode::serialized_size(&encoded_pool).unwrap() as usize;
+        let pool_size = usize::try_from(bincode::serialized_size(&encoded_pool).unwrap()).unwrap();
 
         let apollo = fixed_apollo(true, encoded_pool);
         let blob = apollo.encrypt(&key).unwrap().0;

@@ -198,6 +198,7 @@ pub struct Wallet {
 
 /// A function call to be executed on the wallet and a channel to send the result back.
 struct Call {
+    #[allow(clippy::type_complexity)]
     function: Box<
         dyn FnOnce(&mut FfiWallet, &mut HashMap<Uuid, PendingTransactionHandle>) -> AnyBox + Send,
     >,
@@ -245,10 +246,10 @@ impl Drop for LogCallbackGuard {
             .lock()
             .expect("log callback mutex not poisoned");
         *count -= 1;
-        if *count == 0 {
-            if let Err(e) = bridge::log::uninstall_log_callback() {
-                tracing::error!(error=%e, "Failed to uninstall C++ log callback");
-            }
+        if *count == 0
+            && let Err(e) = bridge::log::uninstall_log_callback()
+        {
+            tracing::error!(error=%e, "Failed to uninstall C++ log callback");
         }
     }
 }
@@ -1109,10 +1110,10 @@ impl WalletHandle {
                 { (self.synchronized().await?, self.sync_progress().await?) };
 
             // Notify the listener (if it exists)
-            if sync_progress > current_progress {
-                if let Some(listener) = &listener {
-                    listener(sync_progress);
-                }
+            if sync_progress > current_progress
+                && let Some(listener) = &listener
+            {
+                listener(sync_progress);
             }
 
             // Update the current progress
@@ -1272,7 +1273,7 @@ impl WalletHandle {
         std::thread::spawn(move || {
             let wallet_name = path
                 .split('/')
-                .last()
+                .next_back()
                 .map(ToString::to_string)
                 .unwrap_or_else(|| "wallet".to_string());
 
@@ -1888,10 +1889,8 @@ impl FfiWallet {
         let address = ffi::address(&self.inner, account_index, address_index)
             .context("Failed to get wallet address: FFI call failed with exception")?;
 
-        Ok(
-            monero_address::MoneroAddress::from_str_with_unchecked_network(&address.to_string())
-                .context("wallet's own address is not valid")?,
-        )
+        monero_address::MoneroAddress::from_str_with_unchecked_network(&address.to_string())
+            .context("wallet's own address is not valid")
     }
 
     pub fn set_daemon(&mut self, daemon: &Daemon) -> anyhow::Result<()> {
@@ -1932,7 +1931,7 @@ impl FfiWallet {
 
     /// Get the number of subaddresses for a given account.
     pub fn num_subaddresses(&self, account_index: u32) -> usize {
-        ffi::numSubaddresses(&self.inner, account_index) as usize
+        ffi::numSubaddresses(&self.inner, account_index)
     }
 
     /// Get the label for a specific subaddress.
@@ -2560,7 +2559,7 @@ impl FfiWallet {
             .context("Cannot sweep when wallet is not synchronized")?;
 
         // Construct the sweep transaction
-        let mut pending_tx = self.create_pending_sweep_transaction(&address)?;
+        let mut pending_tx = self.create_pending_sweep_transaction(address)?;
 
         // Publish the transaction
         let result = self
@@ -2852,25 +2851,22 @@ impl FfiWallet {
 
         let mut transactions = Vec::new();
         for i in 0..count {
-            if let Some(tx_info_handle) = history_handle.transaction(i) {
-                if let Some(mut serialized_tx) = tx_info_handle.serialize() {
-                    // If incoming, attempt to resolve received address from subaddress indices
-                    if serialized_tx.direction == TransactionDirection::In {
-                        let account_index =
-                            ffi::transactionInfoSubaddrAccount(tx_info_handle.deref());
-                        let indices_vec =
-                            ffi::transactionInfoSubaddrIndices(tx_info_handle.deref());
-                        let indices_ref = indices_vec
-                            .as_ref()
-                            .expect("vector should not be null after FFI call");
-                        if !indices_ref.is_empty() {
-                            let address_index = unsafe { *indices_ref.get_unchecked(0) };
-                            let address = self.address_at(account_index, address_index);
-                            serialized_tx.received_address = Some(address.to_string());
-                        }
+            if let Some(tx_info_handle) = history_handle.transaction(i)
+                && let Some(mut serialized_tx) = tx_info_handle.serialize()
+            {
+                if serialized_tx.direction == TransactionDirection::In {
+                    let account_index = ffi::transactionInfoSubaddrAccount(tx_info_handle.deref());
+                    let indices_vec = ffi::transactionInfoSubaddrIndices(tx_info_handle.deref());
+                    let indices_ref = indices_vec
+                        .as_ref()
+                        .expect("vector should not be null after FFI call");
+                    if !indices_ref.is_empty() {
+                        let address_index = unsafe { *indices_ref.get_unchecked(0) };
+                        let address = self.address_at(account_index, address_index);
+                        serialized_tx.received_address = Some(address.to_string());
                     }
-                    transactions.push(serialized_tx);
                 }
+                transactions.push(serialized_tx);
             }
         }
         transactions
@@ -2923,8 +2919,7 @@ impl FfiWallet {
         // Otherwise we return the error
         bail!(format!(
             "Experienced wallet error ({}): `{}`",
-            error_type,
-            error_string.to_string()
+            error_type, error_string
         ))
     }
 
@@ -3128,7 +3123,7 @@ impl PendingTransactionHandle {
     /// Validates that the pending tx isn't split and returns the tx id as well as
     /// the transfer key for each output.
     fn validate_single_txid(
-        self: &mut Self,
+        &mut self,
         output_addresses: &[monero_address::MoneroAddress],
     ) -> Result<(String, HashMap<String, monero_oxide_ext::PrivateKey>), anyhow::Error> {
         // This can return multiple txids if wallet2 decided to split the transaction
@@ -3199,10 +3194,8 @@ impl PendingTransactionHandle {
         let mut keys_map = HashMap::new();
         for (address, tx_key) in tx_keys {
             let address = address.to_string();
-            if keys_map.contains_key(&address) {
+            if keys_map.insert(address.clone(), tx_key).is_some() {
                 anyhow::bail!("Address {} is used for multiple outputs", address);
-            } else {
-                keys_map.insert(address, tx_key);
             }
         }
 
