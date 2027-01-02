@@ -36,3 +36,4 @@ rustflags = [
 # Our callstack can get pretty big (especially in debug mode).
 [env]
 RUST_MIN_STACK = "41943040"
+AWS_LC_SYS_USE_SYSTEM = { value = "0", force = true }
